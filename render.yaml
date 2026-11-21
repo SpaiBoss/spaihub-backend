@@ -1,0 +1,77 @@
+services:
+  - type: web
+    name: spaihub-backend
+    env: node
+    plan: free
+    buildCommand: npm install && npx prisma generate
+    startCommand: npx prisma migrate deploy && node src/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CAMPAY_USERNAME
+        sync: false
+      - key: CAMPAY_PASSWORD
+        sync: false
+      - key: CAMPAY_BASE_URL
+        value: https://www.campay.net
+      - key: CAMPAY_PERMANENT_ACCESS_TOKEN
+        sync: false
+      - key: AUTO_DISBURSE_WITHDRAWALS
+        value: "true"
+      - key: CAMPAY_APP_NAME
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: "SpaiHub"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: PLATFORM_FEE_PERCENT
+        value: "10"
+      - key: CONTACT_WHATSAPP
+        sync: false
+      - key: HOTSPOT_DOWNLOAD_SPEED_MB_PER_SEC
+        value: "3"
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        value: spaihub
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_PUBLIC_URL
+        sync: false
+      - key: OPENWA_BASE_URL
+        sync: false
+      - key: OPENWA_API_KEY
+        sync: false
+      - key: OPENWA_SESSION_ID
+        sync: false
+      - key: OPENWA_WEBHOOK_SECRET
+        sync: false
+      - key: ROUTER_AGNOSTIC_ENABLED
+        value: "false"
+      - key: NODE_SECRETS_ENCRYPTION_KEY
+        sync: false

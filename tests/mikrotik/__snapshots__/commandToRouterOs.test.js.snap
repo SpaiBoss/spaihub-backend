@@ -1,0 +1,109 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildCommandsRouterOs > joins commands with a blank line 1`] = `
+"# SpaiHub KICK_USER a
+:local username "u1"
+/ip hotspot active remove [find user=$username]
+/ip hotspot cookie remove [find user=$username]
+/ip hotspot user remove [find name=$username comment~"spaihub"]
+
+# SpaiHub KICK_USER b
+:local username "u2"
+/ip hotspot active remove [find user=$username]
+/ip hotspot cookie remove [find user=$username]
+/ip hotspot user remove [find name=$username comment~"spaihub"]"
+`;
+
+exports[`commandToRouterOs GRANT_ACCESS > data package carries limit-bytes-total 1`] = `
+"# SpaiHub GRANT_ACCESS cmd-1
+:local username "677123456"
+:local password "123456"
+:local profile "spaihub-s1-c60"
+:if ([:len [/ip hotspot user profile find name=$profile]] = 0) do={
+  /ip hotspot user profile add name=$profile shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+} else={
+  /ip hotspot user profile set [find name=$profile] shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+}
+/ip hotspot user remove [find name=$username comment~"spaihub"]
+/ip hotspot active remove [find user=$username]
+/ip hotspot user add name=$username password=$password profile=$profile comment=spaihub limit-uptime=1d limit-bytes-total=524288000"
+`;
+
+exports[`commandToRouterOs GRANT_ACCESS > shared package never binds the mac 1`] = `
+"# SpaiHub GRANT_ACCESS cmd-1
+:local username "677123456"
+:local password "123456"
+:local profile "spaihub-s3-c60"
+:if ([:len [/ip hotspot user profile find name=$profile]] = 0) do={
+  /ip hotspot user profile add name=$profile shared-users=3 mac-cookie-timeout=1h rate-limit="8M/24M"
+} else={
+  /ip hotspot user profile set [find name=$profile] shared-users=3 mac-cookie-timeout=1h rate-limit="8M/24M"
+}
+/ip hotspot user remove [find name=$username comment~"spaihub"]
+/ip hotspot active remove [find user=$username]
+/ip hotspot user add name=$username password=$password profile=$profile comment=spaihub limit-uptime=1h"
+`;
+
+exports[`commandToRouterOs GRANT_ACCESS > time package, single device, mac bound 1`] = `
+"# SpaiHub GRANT_ACCESS cmd-1
+:local username "677123456"
+:local password "123456"
+:local profile "spaihub-s1-c60"
+:if ([:len [/ip hotspot user profile find name=$profile]] = 0) do={
+  /ip hotspot user profile add name=$profile shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+} else={
+  /ip hotspot user profile set [find name=$profile] shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+}
+/ip hotspot user remove [find name=$username comment~"spaihub"]
+/ip hotspot active remove [find user=$username]
+/ip hotspot user add name=$username password=$password profile=$profile comment=spaihub limit-uptime=1h mac-address="AA:BB:CC:DD:EE:FF""
+`;
+
+exports[`commandToRouterOs GRANT_ACCESS > time package, single device, no mac 1`] = `
+"# SpaiHub GRANT_ACCESS cmd-1
+:local username "677123456"
+:local password "123456"
+:local profile "spaihub-s1-c60"
+:if ([:len [/ip hotspot user profile find name=$profile]] = 0) do={
+  /ip hotspot user profile add name=$profile shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+} else={
+  /ip hotspot user profile set [find name=$profile] shared-users=1 mac-cookie-timeout=1h rate-limit="8M/24M"
+}
+/ip hotspot user remove [find name=$username comment~"spaihub"]
+/ip hotspot active remove [find user=$username]
+/ip hotspot user add name=$username password=$password profile=$profile comment=spaihub limit-uptime=1h"
+`;
+
+exports[`commandToRouterOs KICK_USER > with mac 1`] = `
+"# SpaiHub KICK_USER k2
+:local username "677123456"
+/ip hotspot active remove [find user=$username]
+/ip hotspot cookie remove [find user=$username]
+/ip hotspot active remove [find mac-address="AA:BB:CC:DD:EE:FF"]
+/ip hotspot cookie remove [find mac-address="AA:BB:CC:DD:EE:FF"]
+/ip hotspot user remove [find name=$username comment~"spaihub"]"
+`;
+
+exports[`commandToRouterOs KICK_USER > without mac 1`] = `
+"# SpaiHub KICK_USER k1
+:local username "677123456"
+/ip hotspot active remove [find user=$username]
+/ip hotspot cookie remove [find user=$username]
+/ip hotspot user remove [find name=$username comment~"spaihub"]"
+`;
+
+exports[`commandToRouterOs REBIND_MAC > rebinds 1`] = `
+"# SpaiHub REBIND_MAC r1
+:local username "677123456"
+:local mac "AA:BB:CC:DD:EE:01"
+/ip hotspot user set [find name=$username comment~"spaihub"] mac-address=$mac
+/ip hotspot active remove [find user=$username]
+/ip hotspot cookie remove [find user=$username]"
+`;
+
+exports[`commandToRouterOs UPDATE_ACCESS_POLICY > only removes legacy anti-tether rules, never installs them 1`] = `
+"# SpaiHub UPDATE_ACCESS_POLICY p1
+# Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
+/ip firewall mangle remove [find comment~"spaihub-anti-tether"]
+/ip firewall filter remove [find comment~"spaihub-anti-tether"]"
+`;

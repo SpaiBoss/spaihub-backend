@@ -79,6 +79,13 @@ export async function updateLocation(req, res, next) {
       return res.status(404).json({ error: 'Location not found' });
     }
 
+    if (name !== undefined && !String(name).trim()) {
+      return res.status(400).json({ error: 'Name is required' });
+    }
+    if (address !== undefined && !String(address).trim()) {
+      return res.status(400).json({ error: 'Address is required' });
+    }
+
     const policy = parseAccessPolicyInput(req.body);
     if (policy.error) {
       return res.status(400).json({ error: policy.error });
@@ -88,8 +95,8 @@ export async function updateLocation(req, res, next) {
     const updated = await prisma.location.update({
       where: { id },
       data: {
-        ...(name !== undefined && { name: name.trim() }),
-        ...(address !== undefined && { address: address.trim() }),
+        ...(name !== undefined && { name: String(name).trim() }),
+        ...(address !== undefined && { address: String(address).trim() }),
         ...(isActive !== undefined && { isActive }),
         ...policy.data,
       },

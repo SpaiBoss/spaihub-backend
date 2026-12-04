@@ -71,3 +71,17 @@ export function toWhatsAppChatId(phone) {
   const campay = toCampayPhone(phone);
   return campay ? `${campay}@c.us` : null;
 }
+
+/** wa.me link digits (2376XXXXXXXX). Accepts local 6XXXXXXXX or full international. */
+export function normalizePortalSupportWhatsApp(input) {
+  if (input == null || input === '') return null;
+  const digits = String(input).replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('237') && digits.length === 12 && /^2376\d{8}$/.test(digits)) {
+    return digits;
+  }
+  if (/^6\d{8}$/.test(digits)) {
+    return `237${digits}`;
+  }
+  return null;
+}

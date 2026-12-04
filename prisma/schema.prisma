@@ -144,6 +144,7 @@ model Owner {
   portalWelcomeText   String?
   showPlatformCredit  Boolean     @default(true)
   portalShowUploadSpeed Boolean   @default(false)
+  portalSupportWhatsApp String?
   preferredLocale     String      @default("en")
   totpSecretEnc         String?
   totpPendingSecretEnc  String?

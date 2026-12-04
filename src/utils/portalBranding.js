@@ -1,3 +1,5 @@
+import { normalizePortalSupportWhatsApp } from './phone.js';
+
 const HEX_COLOR_RE = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
 
 export function isValidAccentColor(value) {
@@ -50,6 +52,7 @@ export function resolvePortalBranding(owner, req) {
     welcomeText: owner?.portalWelcomeText?.trim() || null,
     showPlatformCredit: true,
     showUploadSpeed: owner?.portalShowUploadSpeed === true,
+    supportWhatsApp: owner?.portalSupportWhatsApp || null,
   };
 }
 
@@ -86,6 +89,19 @@ export function parseBrandingInput(body) {
     data.portalShowUploadSpeed = body.portalShowUploadSpeed === true;
   }
 
+  if (body.portalSupportWhatsApp !== undefined) {
+    const raw = String(body.portalSupportWhatsApp).trim();
+    if (!raw) {
+      data.portalSupportWhatsApp = null;
+    } else {
+      const normalized = normalizePortalSupportWhatsApp(raw);
+      if (!normalized) {
+        return { error: 'Support WhatsApp must be a valid Cameroon mobile (e.g. 677123456 or 237677123456).' };
+      }
+      data.portalSupportWhatsApp = normalized;
+    }
+  }
+
   if (body.showPlatformCredit !== undefined && body.showPlatformCredit === false) {
     return { error: 'Removing the platform credit requires a custom agreement. Contact us at www.spaitrace.com to negotiate.' };
   }
@@ -101,6 +117,7 @@ export function brandingSelectFields() {
     portalWelcomeText: true,
     showPlatformCredit: true,
     portalShowUploadSpeed: true,
+    portalSupportWhatsApp: true,
   };
 }
 

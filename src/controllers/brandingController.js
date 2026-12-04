@@ -20,6 +20,7 @@ export async function getBranding(req, res, next) {
         portalWelcomeText: true,
         showPlatformCredit: true,
         portalShowUploadSpeed: true,
+        portalSupportWhatsApp: true,
       },
     });
 
@@ -50,6 +51,7 @@ export async function updateBranding(req, res, next) {
         portalWelcomeText: true,
         showPlatformCredit: true,
         portalShowUploadSpeed: true,
+        portalSupportWhatsApp: true,
       },
     });
 
@@ -94,6 +96,7 @@ export async function uploadBrandingLogo(req, res, next) {
         portalWelcomeText: true,
         showPlatformCredit: true,
         portalShowUploadSpeed: true,
+        portalSupportWhatsApp: true,
       },
     });
 
@@ -126,6 +129,7 @@ export async function removeBrandingLogo(req, res, next) {
         portalWelcomeText: true,
         showPlatformCredit: true,
         portalShowUploadSpeed: true,
+        portalSupportWhatsApp: true,
       },
     });
 

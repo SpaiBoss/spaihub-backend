@@ -75,6 +75,9 @@ function campayErrorMessage(err, context = {}) {
       if (/insufficient|not enough balance/i.test(message)) {
         return 'Campay wallet balance is too low to send this withdrawal. Top up your Campay account or try a smaller amount.';
       }
+      if (/unsupported media type.*form-urlencoded/i.test(message)) {
+        return 'Campay rejected the payment request format. Update SpaiHub backend (MoMo collect uses JSON) and redeploy the API.';
+      }
       return message;
   }
 
@@ -162,32 +165,36 @@ export async function getAccessToken() {
 
 export async function initiatePayment({ amount, currency = 'XAF', from, description, externalReference, redirectUrl }) {
   const token = await getAccessToken();
+  const fields = {
+    amount: String(amount),
+    currency: String(currency),
+    from: String(from),
+    description: String(description),
+    external_reference: String(externalReference),
+    redirect_url: String(redirectUrl),
+  };
 
-  try {
-    const response = await campayPost(
-      '/api/collect/',
-      {
-        amount: String(amount),
-        currency,
-        from,
-        description,
-        external_reference: externalReference,
-        redirect_url: redirectUrl,
-      },
-      token
-    );
-
+  async function parseCollectResponse(response) {
     if (!response.data?.reference) {
       throw Object.assign(new Error('Payment service did not return a transaction reference.'), { statusCode: 502 });
     }
-
     return {
       reference: response.data.reference,
       ussd_code: response.data.ussd_code,
       operator: response.data.operator,
     };
-  } catch (err) {
-    wrapCampayError(err);
+  }
+
+  try {
+    const response = await campayPostJson('/api/collect/', fields, token);
+    return await parseCollectResponse(response);
+  } catch (jsonErr) {
+    try {
+      const response = await campayPost('/api/collect/', fields, token);
+      return await parseCollectResponse(response);
+    } catch {
+      wrapCampayError(jsonErr, { phone: from });
+    }
   }
 }
 

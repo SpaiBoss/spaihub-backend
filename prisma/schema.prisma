@@ -101,6 +101,7 @@ enum WalletLedgerType {
   ADMIN_ADJUSTMENT
   CONTRIBUTOR_PAYOUT_DEBIT
   CONTRIBUTOR_PAYOUT_REFUND
+  VOUCHER_PLATFORM_FEE
 }
 
 enum ContributorLinkStatus {
@@ -145,6 +146,8 @@ model Owner {
   showPlatformCredit  Boolean     @default(true)
   portalShowUploadSpeed Boolean   @default(false)
   portalSupportWhatsApp String?
+  vouchersEnabled     Boolean     @default(false)
+  voucherAccessRequestedAt DateTime?
   preferredLocale     String      @default("en")
   totpSecretEnc         String?
   totpPendingSecretEnc  String?
@@ -434,6 +437,7 @@ model Voucher {
   packageId   String
   code        String        @unique
   pin         String?
+  faceValueXaf Int?
   batchLabel  String?
   status      VoucherStatus @default(UNUSED)
   expiresAt   DateTime?

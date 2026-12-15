@@ -3,9 +3,36 @@ import {
   startOfDay,
   endOfDay,
   startOfMonth,
-  sumOwnerCredit,
   buildDailyChart,
 } from '../utils/statsHelpers.js';
+
+async function sumGross(db, where) {
+  const result = await db.transaction.aggregate({
+    where: { ...where, status: 'SUCCESS' },
+    _sum: { amountXaf: true },
+  });
+  return result._sum.amountXaf || 0;
+}
+
+async function sumMix(db, where) {
+  const base = { ...where, status: 'SUCCESS' };
+  const [momo, voucher] = await Promise.all([
+    db.transaction.aggregate({
+      where: { ...base, voucherId: null },
+      _sum: { amountXaf: true, platformFeeXaf: true },
+    }),
+    db.transaction.aggregate({
+      where: { ...base, voucherId: { not: null } },
+      _sum: { amountXaf: true, platformFeeXaf: true },
+    }),
+  ]);
+  return {
+    momo: momo._sum.amountXaf || 0,
+    voucher: voucher._sum.amountXaf || 0,
+    momoFee: momo._sum.platformFeeXaf || 0,
+    voucherFee: voucher._sum.platformFeeXaf || 0,
+  };
+}
 
 export async function getOwnerStats(req, res, next) {
   try {
@@ -35,17 +62,17 @@ export async function getOwnerStats(req, res, next) {
       activeSessions,
       transactionsToday,
       uniqueSubscribersToday,
-      momoRevenueMonth,
-      voucherRevenueMonth,
+      todayMix,
+      monthMix,
       pendingTransactions,
       failedTransactionsMonth,
       topPackages,
     ] = await Promise.all([
-      sumOwnerCredit(prisma, { ownerId, createdAt: { gte: todayStart, lte: todayEnd } }),
-      sumOwnerCredit(prisma, { ownerId, createdAt: { gte: yesterdayStart, lte: yesterdayEnd } }),
-      sumOwnerCredit(prisma, { ownerId, createdAt: { gte: monthStart, lte: now } }),
-      sumOwnerCredit(prisma, { ownerId, createdAt: { gte: lastMonthStart, lte: lastMonthEnd } }),
-      sumOwnerCredit(prisma, { ownerId, createdAt: { lte: now } }),
+      sumGross(prisma, { ownerId, createdAt: { gte: todayStart, lte: todayEnd } }),
+      sumGross(prisma, { ownerId, createdAt: { gte: yesterdayStart, lte: yesterdayEnd } }),
+      sumGross(prisma, { ownerId, createdAt: { gte: monthStart, lte: now } }),
+      sumGross(prisma, { ownerId, createdAt: { gte: lastMonthStart, lte: lastMonthEnd } }),
+      sumGross(prisma, { ownerId, createdAt: { lte: now } }),
       prisma.owner.findUnique({ where: { id: ownerId }, select: { walletBalance: true } }),
       prisma.transaction.count({
         where: { ownerId, status: 'SUCCESS', sessionEnd: { gt: now } },
@@ -55,16 +82,8 @@ export async function getOwnerStats(req, res, next) {
         by: ['subscriberPhone'],
         where: { ...successTodayWhere, subscriberPhone: { not: '' } },
       }).then((rows) => rows.length),
-      sumOwnerCredit(prisma, {
-        ownerId,
-        voucherId: null,
-        createdAt: { gte: monthStart, lte: now },
-      }),
-      sumOwnerCredit(prisma, {
-        ownerId,
-        voucherId: { not: null },
-        createdAt: { gte: monthStart, lte: now },
-      }),
+      sumMix(prisma, { ownerId, createdAt: { gte: todayStart, lte: todayEnd } }),
+      sumMix(prisma, { ownerId, createdAt: { gte: monthStart, lte: now } }),
       prisma.transaction.count({ where: { ownerId, status: 'PENDING' } }),
       prisma.transaction.count({
         where: { ownerId, status: 'FAILED', createdAt: { gte: monthStart, lte: now } },
@@ -104,8 +123,10 @@ export async function getOwnerStats(req, res, next) {
       transactionsToday,
       subscribersToday: transactionsToday,
       uniqueSubscribersToday,
-      momoRevenueMonth,
-      voucherRevenueMonth,
+      todayMix,
+      monthMix,
+      momoRevenueMonth: monthMix.momo,
+      voucherRevenueMonth: monthMix.voucher,
       pendingTransactions,
       failedTransactionsMonth,
       topPackages: topPackages.map((p) => ({
@@ -133,10 +154,10 @@ export async function getRevenueChart(req, res, next) {
         status: 'SUCCESS',
         createdAt: { gte: from },
       },
-      select: { createdAt: true, ownerCreditXaf: true },
+      select: { createdAt: true, amountXaf: true },
     });
 
-    res.json(buildDailyChart(transactions, days, 'ownerCreditXaf'));
+    res.json(buildDailyChart(transactions, days, 'amountXaf'));
   } catch (err) {
     next(err);
   }
@@ -157,7 +178,7 @@ export async function getOwnerAnalytics(req, res, next) {
       }),
       prisma.transaction.findMany({
         where: { ownerId, status: 'SUCCESS', createdAt: { gte: from } },
-        select: { locationId: true, ownerCreditXaf: true, voucherId: true },
+        select: { locationId: true, amountXaf: true, voucherId: true },
       }),
       Promise.all([
         prisma.voucher.count({ where: { location: { ownerId }, status: 'UNUSED' } }),
@@ -172,9 +193,9 @@ export async function getOwnerAnalytics(req, res, next) {
     let voucherTotal = 0;
 
     for (const tx of transactions) {
-      revenueByLocationMap[tx.locationId] = (revenueByLocationMap[tx.locationId] || 0) + tx.ownerCreditXaf;
-      if (tx.voucherId) voucherTotal += tx.ownerCreditXaf;
-      else momoTotal += tx.ownerCreditXaf;
+      revenueByLocationMap[tx.locationId] = (revenueByLocationMap[tx.locationId] || 0) + tx.amountXaf;
+      if (tx.voucherId) voucherTotal += tx.amountXaf;
+      else momoTotal += tx.amountXaf;
     }
 
     const revenueByLocation = Object.entries(revenueByLocationMap)

@@ -11,6 +11,7 @@ import {
   processWithdrawal,
   verifyWithdrawalCampay,
   activateOwner,
+  setOwnerVouchers,
   reconcilePayment,
   listManagedLocations,
   getManagedLocation,
@@ -71,6 +72,7 @@ router.get('/stats/revenue-chart', getPlatformRevenueChart);
 router.get('/owners', getOwners);
 router.patch('/owners/:id/status', updateOwnerStatus);
 router.post('/owners/:id/activate', activateOwner);
+router.post('/owners/:id/vouchers', setOwnerVouchers);
 router.get('/transactions', getAllTransactions);
 router.post('/transactions/:id/reconcile', reconcilePayment);
 router.get('/transactions/export', exportAdminTransactions);

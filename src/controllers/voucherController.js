@@ -8,6 +8,15 @@ import * as routerAccess from '../services/routerAccess.js';
 import { resolvePackageAccessLimits } from '../utils/packageAccess.js';
 import logger from '../utils/logger.js';
 
+async function vouchersDisabledMessage(ownerId) {
+  const owner = await prisma.owner.findUnique({
+    where: { id: ownerId },
+    select: { vouchersEnabled: true },
+  });
+  if (!owner?.vouchersEnabled) return 'Vouchers are not enabled for this account';
+  return null;
+}
+
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function generateVoucherCode() {
@@ -16,7 +25,7 @@ function generateVoucherCode() {
   return `SPAI-${segment()}-${segment()}`;
 }
 
-async function createVoucherRecord({ locationId, packageId, batchLabel, expiresAt }) {
+async function createVoucherRecord({ locationId, packageId, batchLabel, expiresAt, faceValueXaf }) {
   for (let attempt = 0; attempt < 20; attempt++) {
     const code = generateVoucherCode();
     try {
@@ -28,6 +37,7 @@ async function createVoucherRecord({ locationId, packageId, batchLabel, expiresA
           pin: generateHotspotPin(),
           batchLabel: batchLabel?.trim() || null,
           expiresAt,
+          faceValueXaf: faceValueXaf ?? null,
         },
         include: { package: { select: { name: true, type: true } } },
       });
@@ -104,6 +114,8 @@ async function queueUnusedVouchersForLocation(locationId) {
 
 export async function createVouchers(req, res, next) {
   try {
+    const disabled = await vouchersDisabledMessage(req.owner.id);
+    if (disabled) return res.status(403).json({ error: disabled });
     const { locationId } = req.params;
     const { packageId, quantity = 1, batchLabel, expiresAt } = req.body;
 
@@ -149,6 +161,7 @@ export async function createVouchers(req, res, next) {
         packageId,
         batchLabel: trimmedBatch,
         expiresAt: expiryDate,
+        faceValueXaf: pkg.priceXaf,
       });
       vouchers.push(voucher);
     }
@@ -176,6 +189,8 @@ export async function createVouchers(req, res, next) {
 /** Re-queue GRANT_ACCESS for all UNUSED vouchers at a location (safe to run anytime). */
 export async function provisionUnusedVouchers(req, res, next) {
   try {
+    const disabled = await vouchersDisabledMessage(req.owner.id);
+    if (disabled) return res.status(403).json({ error: disabled });
     const { locationId } = req.params;
     const location = await verifyLocationOwnership(locationId, req.owner.id);
     if (!location) {
@@ -286,6 +301,8 @@ export async function revokeVoucher(req, res, next) {
 
 export async function exportVouchers(req, res, next) {
   try {
+    const disabled = await vouchersDisabledMessage(req.owner.id);
+    if (disabled) return res.status(403).json({ error: disabled });
     const { locationId, status, batchLabel } = req.query;
 
     const where = {
@@ -330,6 +347,8 @@ export async function exportVouchers(req, res, next) {
 
 export async function exportVouchersPdf(req, res, next) {
   try {
+    const disabled = await vouchersDisabledMessage(req.owner.id);
+    if (disabled) return res.status(403).json({ error: disabled });
     const { locationId, status, batchLabel, perPage = '6', page = '1' } = req.query;
     const perPageNum = Number(perPage);
     const pageNum = Math.max(1, parseInt(page, 10) || 1);

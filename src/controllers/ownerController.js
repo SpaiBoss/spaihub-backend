@@ -14,6 +14,38 @@ export async function getMe(req, res, next) {
       emailVerified: owner.emailVerified,
       totpEnabled: Boolean(owner.totpEnabledAt),
       preferredLocale: owner.preferredLocale || 'en',
+      vouchersEnabled: owner.vouchersEnabled === true,
+      voucherAccessRequestedAt: owner.voucherAccessRequestedAt || null,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function requestVoucherAccess(req, res, next) {
+  try {
+    if (req.body?.confirmed !== true) {
+      return res.status(400).json({ error: 'Confirm the voucher warning before requesting access' });
+    }
+    const owner = await prisma.owner.findUnique({
+      where: { id: req.owner.id },
+      select: { vouchersEnabled: true, voucherAccessRequestedAt: true },
+    });
+    if (owner?.vouchersEnabled) {
+      return res.json({ vouchersEnabled: true, pending: false });
+    }
+    if (owner?.voucherAccessRequestedAt) {
+      return res.json({ vouchersEnabled: false, pending: true, voucherAccessRequestedAt: owner.voucherAccessRequestedAt });
+    }
+    const updated = await prisma.owner.update({
+      where: { id: req.owner.id },
+      data: { voucherAccessRequestedAt: new Date() },
+      select: { vouchersEnabled: true, voucherAccessRequestedAt: true },
+    });
+    res.json({
+      vouchersEnabled: false,
+      pending: true,
+      voucherAccessRequestedAt: updated.voucherAccessRequestedAt,
     });
   } catch (err) {
     next(err);

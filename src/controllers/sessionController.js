@@ -1,6 +1,7 @@
 import prisma from '../utils/prisma.js';
 import { endHotspotSession } from '../services/sessionLifecycle.js';
 import { buildKickDisconnectMeta } from '../services/kickDisconnectMeta.js';
+import { settleHotspotVoucherLogins } from '../services/voucherFee.js';
 
 function parseHotspotActiveBody(body) {
   let raw = '';
@@ -39,6 +40,7 @@ export async function reportHotspotActive(req, res, next) {
         status: 'ONLINE',
       },
     });
+    await settleHotspotVoucherLogins(req.router, entries);
     res.json({ status: 'ok', count: entries.length });
   } catch (err) {
     next(err);

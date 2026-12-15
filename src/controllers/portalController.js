@@ -23,6 +23,7 @@ import { logMetric } from '../services/walletLedger.js';
 import { notifyPaymentConfirmed } from '../services/whatsappNotify.js';
 import { disconnectDeviceOnly } from '../services/sessionLifecycle.js';
 import { getPlatformFeePercent } from '../utils/platformConfig.js';
+import { GUEST_VOUCHER_BLOCKED, recordVoucherUse } from '../services/voucherFee.js';
 import {
   assertPackageAllowed,
   getLocationPackageGating,
@@ -525,45 +526,33 @@ async function performVoucherRedeem({ routerToken, code, pin, macAddress, device
 
   await prisma.$transaction(
     async (tx) => {
-      const locked = await tx.voucher.findUnique({ where: { id: voucher.id } });
+      const locked = await tx.voucher.findUnique({
+        where: { id: voucher.id },
+        include: { package: true },
+      });
       if (!locked || (locked.status !== 'UNUSED' && locked.status !== 'REDEEMED')) {
         throw Object.assign(new Error('Voucher is no longer available'), { statusCode: 409 });
       }
 
-      await tx.transaction.create({
-        data: {
-          ownerId: router.location.ownerId,
-          locationId: router.locationId,
-          routerId: router.id,
-          packageId: voucher.packageId,
-          voucherId: voucher.id,
-          subscriberPhone: 'VOUCHER',
-          subscriberMac: normalizedMac,
-          deviceId: trimmedDeviceId,
-          hotspotUsername,
-          hotspotPin,
-          amountXaf: 0,
-          platformFeeXaf: 0,
-          ownerCreditXaf: 0,
-          status: 'SUCCESS',
-          sessionStart: now,
-          sessionEnd,
-          macBindCount:
-            normalizeMaxSharedDevices(voucher.package.maxSharedDevices) === 1 && normalizedMac
-              ? 1
-              : 0,
-        },
+      const result = await recordVoucherUse(tx, {
+        voucher: locked,
+        ownerId: router.location.ownerId,
+        locationId: router.locationId,
+        routerId: router.id,
+        subscriberMac: normalizedMac,
+        deviceId: trimmedDeviceId,
+        hotspotUsername,
+        hotspotPin,
+        sessionStart: now,
+        sessionEnd,
+        macBindCount:
+          normalizeMaxSharedDevices(voucher.package.maxSharedDevices) === 1 && normalizedMac
+            ? 1
+            : 0,
       });
-
-      await tx.voucher.update({
-        where: { id: voucher.id },
-        data: {
-          status: 'REDEEMED',
-          redeemedAt: locked.redeemedAt ?? now,
-          redeemedMac: normalizedMac ?? locked.redeemedMac,
-          routerId: router.id,
-        },
-      });
+      if (!result.ok) {
+        throw Object.assign(new Error(GUEST_VOUCHER_BLOCKED), { statusCode: 403, code: result.blocked });
+      }
     },
     { isolationLevel: 'Serializable' }
   );
@@ -759,7 +748,11 @@ export async function redeemConnect(req, res, next) {
     return res.send(buildRedeemSuccessHtml(connectUrl, result));
   } catch (err) {
     // Always HTML for this endpoint — never fall through to JSON error middleware.
-    const message = err.statusCode ? err.message : 'Something went wrong. Go back and try again.';
+    const message = err.statusCode
+      ? (err.message === GUEST_VOUCHER_BLOCKED
+        ? 'This voucher cannot be used right now. Ask the staff.'
+        : err.message)
+      : 'Something went wrong. Go back and try again.';
     const status = err.statusCode || 500;
     return res.status(status).type('html').send(buildRedeemErrorHtml(message));
   }

@@ -16,6 +16,8 @@ import { countDeadLetterCommands } from '../services/routerCommandService.js';
 import { processCampayStatus } from '../controllers/portalController.js';
 import { normalizeCampayStatus } from '../utils/pendingPayment.js';
 import { requireAdminTotpIfEnabled } from './adminAuthController.js';
+import { recordLedgerEntry } from '../services/walletLedger.js';
+import { VOUCHER_FINE_XAF } from '../services/voucherFee.js';
 import {
   startOfDay,
   endOfDay,
@@ -178,12 +180,63 @@ export async function getOwners(req, res, next) {
       walletBalance: Number(owner.walletBalance),
       locationCount: owner._count.locations,
       createdAt: owner.createdAt,
+      vouchersEnabled: owner.vouchersEnabled === true,
+      voucherAccessRequestedAt: owner.voucherAccessRequestedAt || null,
     }));
 
     res.json({
       owners: ownerStats,
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function setOwnerVouchers(req, res, next) {
+  try {
+    const { id } = req.params;
+    const action = req.body?.action;
+    if (!['enable', 'suspend', 'fine'].includes(action)) {
+      return res.status(400).json({ error: 'Action must be enable, suspend, or fine' });
+    }
+    const owner = await prisma.owner.findUnique({ where: { id } });
+    if (!owner) return res.status(404).json({ error: 'Owner not found' });
+
+    if (action === 'enable') {
+      const updated = await prisma.owner.update({
+        where: { id },
+        data: { vouchersEnabled: true, voucherAccessRequestedAt: null },
+      });
+      return res.json({ vouchersEnabled: true, walletBalance: Number(updated.walletBalance) });
+    }
+
+    if (action === 'suspend') {
+      await prisma.owner.update({
+        where: { id },
+        data: { vouchersEnabled: false },
+      });
+      return res.json({ vouchersEnabled: false, walletBalance: Number(owner.walletBalance) });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const nextOwner = await tx.owner.update({
+        where: { id },
+        data: {
+          vouchersEnabled: false,
+          walletBalance: { decrement: VOUCHER_FINE_XAF },
+        },
+      });
+      await recordLedgerEntry(tx, {
+        ownerId: id,
+        type: 'VOUCHER_PLATFORM_FEE',
+        amountXaf: -VOUCHER_FINE_XAF,
+        referenceId: id,
+        note: 'Voucher misuse fine 10000 XAF',
+      });
+      return nextOwner;
+    });
+    return res.json({ vouchersEnabled: false, walletBalance: Number(updated.walletBalance), finedXaf: VOUCHER_FINE_XAF });
   } catch (err) {
     next(err);
   }

@@ -51,7 +51,7 @@ import {
   removeBrandingLogo,
 } from '../controllers/brandingController.js';
 import { exportOwnerAccountingReport } from '../controllers/reportsController.js';
-import { getMe, updateMe, changePassword } from '../controllers/ownerController.js';
+import { getMe, updateMe, changePassword, requestVoucherAccess } from '../controllers/ownerController.js';
 import { getActiveSessions, kickSession } from '../controllers/sessionController.js';
 import { createTotpSecurityHandlers } from '../controllers/totpSecurityController.js';
 import rateLimit from 'express-rate-limit';
@@ -74,6 +74,7 @@ router.use(authenticateOwner);
 
 router.get('/me', getMe);
 router.patch('/me', updateMe);
+router.post('/voucher-access', requestVoucherAccess);
 router.post('/change-password', changePassword);
 
 router.get('/security', ownerTotp.getSecurity);

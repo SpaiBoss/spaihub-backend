@@ -67,11 +67,13 @@ export async function exportOwnerAccountingReport(req, res, next) {
       return acc;
     }, {});
 
-    const daily = buildDailyChartForRange(successTx, dateFrom, dateTo, 'ownerCreditXaf');
+    const daily = buildDailyChartForRange(successTx, dateFrom, dateTo, 'amountXaf');
+    const momoGross = successTx.filter((t) => !t.voucherId).reduce((s, t) => s + t.amountXaf, 0);
+    const voucherGross = successTx.filter((t) => t.voucherId).reduce((s, t) => s + t.amountXaf, 0);
 
     const locationTotals = {};
     for (const tx of successTx) {
-      locationTotals[tx.locationId] = (locationTotals[tx.locationId] || 0) + tx.ownerCreditXaf;
+      locationTotals[tx.locationId] = (locationTotals[tx.locationId] || 0) + tx.amountXaf;
     }
 
     const rows = [
@@ -87,17 +89,19 @@ export async function exportOwnerAccountingReport(req, res, next) {
       ['Gross collected', gross],
       ['Platform fees', fees],
       ['Your net earnings', net],
+      ['Mobile Money sales', momoGross],
+      ['Voucher sales', voucherGross],
       ['Mobile Money net', momoNet],
       ['Voucher net', voucherNet],
       ['Pending transactions', statusCounts.PENDING || 0],
       ['Failed transactions', statusCounts.FAILED || 0],
       [],
-      ['DAILY NET EARNINGS'],
-      ['Date', 'Your share (XAF)'],
+      ['DAILY SALES'],
+      ['Date', 'Gross (XAF)'],
       ...daily.map((d) => [d.date, d.amount]),
       [],
-      ['REVENUE BY LOCATION'],
-      ['Location', 'Your share (XAF)'],
+      ['SALES BY LOCATION'],
+      ['Location', 'Gross (XAF)'],
       ...locations
         .map((loc) => [loc.name, locationTotals[loc.id] || 0])
         .filter((row) => row[1] > 0)

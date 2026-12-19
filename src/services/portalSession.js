@@ -10,6 +10,7 @@ const sessionSelect = {
   voucherId: true,
   deviceId: true,
   sessionEnd: true,
+  entitlementEndsAt: true,
   sessionStart: true,
   subscriberMac: true,
   subscriberPhone: true,

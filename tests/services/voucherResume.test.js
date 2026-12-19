@@ -350,7 +350,25 @@ describe('voucher resume after logout', () => {
     expect(state.transactions[0].sessionEnd <= new Date()).toBe(true);
 
     routerAccessMock.kickUser.mockClear();
-    await endHotspotSession({ ...session, id: 'tx-9', sessionEnd: new Date(Date.now() + MINUTE) });
+    state.transactions.push({
+      id: 'tx-momo-ended',
+      routerId: 'router-1',
+      hotspotUsername: '677000000',
+      subscriberMac: MAC_A,
+      sessionEnd: new Date(Date.now() + MINUTE),
+      entitlementEndsAt: new Date(Date.now() - MINUTE),
+      amountXaf: 1000,
+      kickedAt: null,
+    });
+    await endHotspotSession({
+      id: 'tx-momo-ended',
+      routerId: 'router-1',
+      hotspotUsername: '677000000',
+      subscriberMac: MAC_A,
+      sessionEnd: new Date(Date.now() + MINUTE),
+      entitlementEndsAt: new Date(Date.now() - MINUTE),
+      amountXaf: 1000,
+    });
     expect(routerAccessMock.kickUser.mock.calls[0][0]).not.toHaveProperty('keepUser');
   });
 

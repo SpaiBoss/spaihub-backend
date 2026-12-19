@@ -1,5 +1,6 @@
 import prisma from '../utils/prisma.js';
 import * as routerAccess from './routerAccess.js';
+import { shouldKeepHotspotUserOnLogout } from './momoWifiLogin.js';
 
 /** Kick one device MAC only — session stays active for shared plans. */
 export async function disconnectDeviceOnly(transaction, macAddress) {
@@ -20,9 +21,10 @@ export async function disconnectDeviceOnly(transaction, macAddress) {
  * the ticket keeps running and the guest can log in again).
  * @returns {{ ended: boolean, kickResult?: object|null }}
  */
-export async function endHotspotSession(transaction, { keepUser = false } = {}) {
+export async function endHotspotSession(transaction, options = {}) {
   if (!transaction) return { ended: false, kickResult: null };
 
+  const keepUser = options.keepUser ?? shouldKeepHotspotUserOnLogout(transaction);
   const now = new Date();
   const alreadyEnded = transaction.sessionEnd && new Date(transaction.sessionEnd) <= now;
   let kickResult = null;

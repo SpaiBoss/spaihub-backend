@@ -268,6 +268,8 @@ model Transaction {
   status           TransactionStatus @default(PENDING)
   sessionStart     DateTime?
   sessionEnd       DateTime?
+  entitlementEndsAt DateTime?
+  routerReleasedAt  DateTime?
   kickedAt         DateTime?
   macBindCount     Int               @default(0)
   // Router adapter foundation (additive). Existing rows are MikroTik sessions enforced on the router.

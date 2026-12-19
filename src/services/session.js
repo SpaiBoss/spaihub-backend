@@ -37,6 +37,7 @@ export async function completePaidSession(tx, { transaction, pkg, routerId, loca
       status: 'SUCCESS',
       sessionStart: now,
       sessionEnd,
+      entitlementEndsAt: sessionEnd,
       hotspotUsername,
       hotspotPin,
       macBindCount: bindMac ? 1 : 0,

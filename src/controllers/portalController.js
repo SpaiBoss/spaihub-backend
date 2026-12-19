@@ -3,7 +3,6 @@ import * as campay from '../services/campay.js';
 import * as routerAccess from '../services/routerAccess.js';
 import { completePaidSession } from '../services/session.js';
 import { findActiveSession, sessionResponse, syncSessionIdentity } from '../services/portalSession.js';
-import { endHotspotSession } from '../services/sessionLifecycle.js';
 import { buildMikrotikLoginHtml, buildMikrotikStatusHtml } from '../services/mikrotikScripts.js';
 import { isValidDeviceId, normalizeMac } from '../utils/deviceId.js';
 import { normalizeCameroonMobileLocal, toCampayPhone } from '../utils/phone.js';
@@ -21,7 +20,13 @@ import {
 } from '../utils/pendingPayment.js';
 import { logMetric } from '../services/walletLedger.js';
 import { notifyPaymentConfirmed } from '../services/whatsappNotify.js';
-import { disconnectDeviceOnly } from '../services/sessionLifecycle.js';
+import { disconnectDeviceOnly, endHotspotSession } from '../services/sessionLifecycle.js';
+import {
+  GUEST_WIFI_LOGIN_INVALID,
+  GUEST_WIFI_TIME_ENDED,
+  performMomoWifiLogin,
+  shouldKeepHotspotUserOnLogout,
+} from '../services/momoWifiLogin.js';
 import { getPlatformFeePercent } from '../utils/platformConfig.js';
 import {
   GUEST_VOUCHER_BLOCKED,
@@ -279,7 +284,7 @@ export async function logoutSession(req, res, next) {
       return res.json({ message: 'No active session', active: false });
     }
 
-    await endHotspotSession(session, { keepUser: Boolean(session.voucherId) });
+    await endHotspotSession(session);
 
     res.json({ message: 'Logged out', active: false });
   } catch (err) {
@@ -737,10 +742,75 @@ function buildRedeemErrorHtml(error) {
   );
 }
 
+export async function loginWifiCredentials(req, res, next) {
+  try {
+    const { routerToken } = req.params;
+    const { phone, pin, macAddress, deviceId, username } = req.body;
+    const phoneOrUsername = phone ?? username;
+
+    const router = await loadPortalRouter(routerToken);
+    const accessError = portalAccessError(router);
+    if (accessError) {
+      return res.status(accessError.status).json({ error: accessError.error });
+    }
+
+    const result = await performMomoWifiLogin({
+      router,
+      phone: phoneOrUsername,
+      pin,
+      deviceId,
+      macAddress,
+      provisionHotspotUser,
+    });
+
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    res.json({
+      message: result.message,
+      sessionEnd: result.sessionEnd,
+      packageName: result.packageName,
+      hotspotUsername: result.hotspotUsername,
+      hotspotPin: result.hotspotPin,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function redeemVoucher(req, res, next) {
   try {
     const { routerToken } = req.params;
     const { code, pin, macAddress, deviceId } = req.body;
+
+    if (normalizeCameroonMobileLocal(code)) {
+      const router = await loadPortalRouter(routerToken);
+      const accessError = portalAccessError(router);
+      if (accessError) {
+        return res.status(accessError.status).json({ error: accessError.error });
+      }
+      const wifiResult = await performMomoWifiLogin({
+        router,
+        phone: code,
+        pin,
+        deviceId,
+        macAddress,
+        provisionHotspotUser,
+      });
+      if (wifiResult.ok) {
+        return res.json({
+          message: wifiResult.message,
+          sessionEnd: wifiResult.sessionEnd,
+          packageName: wifiResult.packageName,
+          hotspotUsername: wifiResult.hotspotUsername,
+          hotspotPin: wifiResult.hotspotPin,
+        });
+      }
+      if (wifiResult.error !== GUEST_WIFI_LOGIN_INVALID) {
+        return res.status(wifiResult.status).json({ error: wifiResult.error });
+      }
+    }
 
     const result = await performVoucherRedeem({
       routerToken,
@@ -1144,7 +1214,7 @@ export async function disconnectDevice(req, res, next) {
       return res.json({ message: 'No active session', active: false });
     }
 
-    if (session.voucherId) {
+    if (shouldKeepHotspotUserOnLogout(session) || session.voucherId) {
       await endHotspotSession(
         { ...session, subscriberMac: normalizedMac ?? session.subscriberMac },
         { keepUser: true }

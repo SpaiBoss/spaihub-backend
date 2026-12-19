@@ -96,14 +96,48 @@ export async function runRouterHealthJob() {
     }
   }
 
+  const endedMomo = await prisma.transaction.findMany({
+    where: {
+      status: 'SUCCESS',
+      voucherId: null,
+      subscriberPhone: { not: 'VOUCHER' },
+      amountXaf: { gt: 0 },
+      entitlementEndsAt: { lte: now },
+      routerReleasedAt: null,
+      hotspotUsername: { not: null },
+    },
+    select: { id: true, routerId: true, hotspotUsername: true },
+    take: 200,
+  });
+
+  for (const row of endedMomo) {
+    try {
+      await routerAccess.kickUser({
+        routerId: row.routerId,
+        username: row.hotspotUsername,
+      });
+      await prisma.transaction.update({
+        where: { id: row.id },
+        data: { routerReleasedAt: now },
+      });
+    } catch (err) {
+      logMetric('kick_missed', { transactionId: row.id, error: err.message });
+      logger.warn('Failed to queue kick for ended MoMo session', {
+        transactionId: row.id,
+        error: err.message,
+      });
+    }
+  }
+
   await retryStaleDispatchedCommands();
 
-  if (degraded.count || offline.count || expiredSessions.length || endedVouchers.length) {
+  if (degraded.count || offline.count || expiredSessions.length || endedVouchers.length || endedMomo.length) {
     logger.info('Router health job completed', {
       degraded: degraded.count,
       offline: offline.count,
       expiredKicks: expiredSessions.length,
       endedVouchers: endedVouchers.length,
+      endedMomo: endedMomo.length,
     });
   }
 }

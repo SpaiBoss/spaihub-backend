@@ -23,7 +23,13 @@ import { logMetric } from '../services/walletLedger.js';
 import { notifyPaymentConfirmed } from '../services/whatsappNotify.js';
 import { disconnectDeviceOnly } from '../services/sessionLifecycle.js';
 import { getPlatformFeePercent } from '../utils/platformConfig.js';
-import { GUEST_VOUCHER_BLOCKED, recordVoucherUse } from '../services/voucherFee.js';
+import {
+  GUEST_VOUCHER_BLOCKED,
+  GUEST_VOUCHER_TIME_ENDED,
+  recordVoucherUse,
+  remainingVoucherMinutes,
+  voucherEntitlementEndsAt,
+} from '../services/voucherFee.js';
 import {
   assertPackageAllowed,
   getLocationPackageGating,
@@ -77,7 +83,15 @@ function normalizePin(pin) {
   return String(pin || '').trim();
 }
 
-async function provisionHotspotUser({ routerId, location, pkg, username, password, macAddress = null }) {
+async function provisionHotspotUser({
+  routerId,
+  location,
+  pkg,
+  username,
+  password,
+  macAddress = null,
+  sessionMinutes = null,
+}) {
   const access = resolvePackageAccessLimits(pkg);
   const bindMac = access.sharedUsers === 1 && macAddress ? macAddress : null;
 
@@ -85,7 +99,7 @@ async function provisionHotspotUser({ routerId, location, pkg, username, passwor
     routerId,
     username,
     password,
-    sessionMinutes: access.sessionMinutes,
+    sessionMinutes: sessionMinutes ?? access.sessionMinutes,
     packageType: access.packageType,
     dataCapMb: access.applyByteLimit ? access.dataCapMb : null,
     uploadSpeedMbPerSec: access.uploadSpeedMbPerSec,
@@ -93,6 +107,33 @@ async function provisionHotspotUser({ routerId, location, pkg, username, passwor
     sharedUsers: access.sharedUsers,
     macCookieMinutes: access.macCookieMinutes,
     macAddress: bindMac,
+  });
+}
+
+/**
+ * Router access for a voucher use. A later use (extra device or resume) only gets the time left
+ * on the ticket. Data tickets are not re-granted after first use: re-adding the hotspot user
+ * would reset its byte counter, so the user kept on the router stays in place.
+ */
+async function provisionVoucherAccess({ router, voucher, use, macAddress, now }) {
+  const pkg = voucher.package;
+  const access = resolvePackageAccessLimits(pkg);
+
+  if (!use.firstUse && access.packageType === 'DATA_BASED') {
+    if (access.sharedUsers === 1 && macAddress && macAddress !== voucher.redeemedMac) {
+      await routerAccess.rebindMac({ routerId: router.id, username: voucher.code, macAddress });
+    }
+    return;
+  }
+
+  await provisionHotspotUser({
+    routerId: router.id,
+    location: router.location,
+    pkg,
+    username: voucher.code,
+    password: voucher.pin,
+    macAddress,
+    sessionMinutes: use.firstUse ? null : remainingVoucherMinutes(use.sessionEnd, now),
   });
 }
 
@@ -238,7 +279,7 @@ export async function logoutSession(req, res, next) {
       return res.json({ message: 'No active session', active: false });
     }
 
-    await endHotspotSession(session);
+    await endHotspotSession(session, { keepUser: Boolean(session.voucherId) });
 
     res.json({ message: 'Logged out', active: false });
   } catch (err) {
@@ -465,12 +506,16 @@ async function performVoucherRedeem({ routerToken, code, pin, macAddress, device
   const activeSessions = await getActiveVoucherSessions(voucher.id);
   const isExistingDevice = activeSessions.some((session) => session.deviceId === trimmedDeviceId);
 
-  if (voucher.status === 'REDEEMED' && activeSessions.length === 0) {
-    return { ok: false, status: 400, error: 'This voucher has already been used' };
-  }
-
   if (voucher.status !== 'UNUSED' && voucher.status !== 'REDEEMED') {
     return { ok: false, status: 400, error: 'This voucher is not available' };
+  }
+
+  const resume = voucher.status === 'REDEEMED' && activeSessions.length === 0;
+  if (resume) {
+    const endsAt = voucherEntitlementEndsAt(voucher);
+    if (!endsAt || endsAt <= new Date()) {
+      return { ok: false, status: 400, error: GUEST_VOUCHER_TIME_ENDED };
+    }
   }
 
   const policyCheck = validateAccessPolicy(router.location, {
@@ -522,9 +567,9 @@ async function performVoucherRedeem({ routerToken, code, pin, macAddress, device
   }
 
   const now = new Date();
-  const sessionEnd = new Date(now.getTime() + voucher.package.durationMinutes * 60 * 1000);
+  const firstSessionEnd = new Date(now.getTime() + voucher.package.durationMinutes * 60 * 1000);
 
-  await prisma.$transaction(
+  const use = await prisma.$transaction(
     async (tx) => {
       const locked = await tx.voucher.findUnique({
         where: { id: voucher.id },
@@ -544,32 +589,36 @@ async function performVoucherRedeem({ routerToken, code, pin, macAddress, device
         hotspotUsername,
         hotspotPin,
         sessionStart: now,
-        sessionEnd,
+        sessionEnd: firstSessionEnd,
+        resume,
         macBindCount:
           normalizeMaxSharedDevices(voucher.package.maxSharedDevices) === 1 && normalizedMac
             ? 1
             : 0,
       });
       if (!result.ok) {
+        if (result.blocked === 'ended') {
+          throw Object.assign(new Error(GUEST_VOUCHER_TIME_ENDED), { statusCode: 400 });
+        }
         throw Object.assign(new Error(GUEST_VOUCHER_BLOCKED), { statusCode: 403, code: result.blocked });
       }
+      return result;
     },
     { isolationLevel: 'Serializable' }
   );
 
-  await provisionHotspotUser({
-    routerId: router.id,
-    location: router.location,
-    pkg: voucher.package,
-    username: hotspotUsername,
-    password: hotspotPin,
+  await provisionVoucherAccess({
+    router,
+    voucher,
+    use,
     macAddress: normalizedMac,
+    now,
   });
 
   return {
     ok: true,
-    message: 'Voucher redeemed successfully',
-    sessionEnd,
+    message: resume ? 'Voucher resumed' : 'Voucher redeemed successfully',
+    sessionEnd: use.sessionEnd,
     packageName: voucher.package.name,
     hotspotUsername,
     hotspotPin,
@@ -673,11 +722,17 @@ function buildRedeemSuccessHtml(connectUrl, result) {
   );
 }
 
+const GUEST_ERROR_SENTENCES = {
+  [GUEST_VOUCHER_BLOCKED]: 'This voucher cannot be used right now. Ask the staff.',
+  [GUEST_VOUCHER_TIME_ENDED]: "This voucher's time has ended.",
+};
+
 function buildRedeemErrorHtml(error) {
+  const text = GUEST_ERROR_SENTENCES[error] ?? error;
   return captiveHtmlShell(
     'Redeem failed',
     `<h1 class="err">Could not redeem</h1>
-<p>${escapeHtml(error)}</p>
+<p>${escapeHtml(text)}</p>
 <p><a class="btn" href="javascript:history.back()">Try again</a></p>`
   );
 }
@@ -748,11 +803,7 @@ export async function redeemConnect(req, res, next) {
     return res.send(buildRedeemSuccessHtml(connectUrl, result));
   } catch (err) {
     // Always HTML for this endpoint — never fall through to JSON error middleware.
-    const message = err.statusCode
-      ? (err.message === GUEST_VOUCHER_BLOCKED
-        ? 'This voucher cannot be used right now. Ask the staff.'
-        : err.message)
-      : 'Something went wrong. Go back and try again.';
+    const message = err.statusCode ? err.message : 'Something went wrong. Go back and try again.';
     const status = err.statusCode || 500;
     return res.status(status).type('html').send(buildRedeemErrorHtml(message));
   }
@@ -1093,7 +1144,14 @@ export async function disconnectDevice(req, res, next) {
       return res.json({ message: 'No active session', active: false });
     }
 
-    await disconnectDeviceOnly(session, normalizedMac);
+    if (session.voucherId) {
+      await endHotspotSession(
+        { ...session, subscriberMac: normalizedMac ?? session.subscriberMac },
+        { keepUser: true }
+      );
+    } else {
+      await disconnectDeviceOnly(session, normalizedMac);
+    }
 
     res.json({ message: 'Device disconnected', active: false });
   } catch (err) {

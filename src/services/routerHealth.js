@@ -65,13 +65,45 @@ export async function runRouterHealthJob() {
     }
   }
 
+  // Voucher logout keeps the hotspot user so the guest can come back; remove it when the ticket ends.
+  const endedVouchers = await prisma.voucher.findMany({
+    where: {
+      status: 'REDEEMED',
+      entitlementEndsAt: { lte: now },
+      routerReleasedAt: null,
+      routerId: { not: null },
+    },
+    select: { id: true, code: true, routerId: true },
+    take: 200,
+  });
+
+  for (const voucher of endedVouchers) {
+    try {
+      await routerAccess.kickUser({
+        routerId: voucher.routerId,
+        username: voucher.code,
+      });
+      await prisma.voucher.update({
+        where: { id: voucher.id },
+        data: { routerReleasedAt: now },
+      });
+    } catch (err) {
+      logMetric('kick_missed', { voucherId: voucher.id, error: err.message });
+      logger.warn('Failed to queue kick for ended voucher', {
+        voucherId: voucher.id,
+        error: err.message,
+      });
+    }
+  }
+
   await retryStaleDispatchedCommands();
 
-  if (degraded.count || offline.count || expiredSessions.length) {
+  if (degraded.count || offline.count || expiredSessions.length || endedVouchers.length) {
     logger.info('Router health job completed', {
       degraded: degraded.count,
       offline: offline.count,
       expiredKicks: expiredSessions.length,
+      endedVouchers: endedVouchers.length,
     });
   }
 }

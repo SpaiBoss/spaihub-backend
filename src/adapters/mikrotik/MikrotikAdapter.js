@@ -103,6 +103,7 @@ export class MikrotikAdapter extends RouterAdapter {
         routerId: session.nodeId,
         username: session.username,
         macAddress: session.mac ?? null,
+        keepUser: Boolean(session.keepUser),
       });
       return ok({ queued: true });
     } catch (err) {

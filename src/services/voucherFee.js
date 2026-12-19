@@ -13,16 +13,38 @@ export function voucherPlatformFeeXaf(faceValue) {
   return Math.floor(face * (getPlatformFeePercent() / 100));
 }
 
+export const GUEST_VOUCHER_TIME_ENDED = 'voucherTimeEnded';
+
 function isFeeBearing(txRow) {
   return Number(txRow.amountXaf) > 0 || Number(txRow.platformFeeXaf) > 0;
 }
 
 /**
+ * When the ticket's time runs out. Vouchers redeemed before entitlementEndsAt existed fall back
+ * to first use plus package duration. Null means the ticket has no time left to resume.
+ */
+export function voucherEntitlementEndsAt(voucher) {
+  if (voucher?.entitlementEndsAt) return new Date(voucher.entitlementEndsAt);
+  if (voucher?.status !== 'REDEEMED' || !voucher.redeemedAt) return null;
+  const minutes = Number(voucher.package?.durationMinutes) || 0;
+  return new Date(new Date(voucher.redeemedAt).getTime() + minutes * 60 * 1000);
+}
+
+export function remainingVoucherMinutes(endsAt, now = new Date()) {
+  if (!endsAt) return 0;
+  return Math.max(0, Math.ceil((new Date(endsAt).getTime() - now.getTime()) / 60000));
+}
+
+/**
  * Insert one session row for a voucher use. The first non-legacy use debits the platform fee
- * from the withdrawable wallet. Later devices on the same code get a zero-value row.
+ * from the withdrawable wallet and starts the ticket clock. Later rows (extra devices, resume
+ * after logout) get a zero-value row that ends with the ticket, not a fresh package duration.
  * Legacy redeems (already REDEEMED, no fee row) are not charged.
  *
- * @returns {{ ok: true, charged: boolean } | { ok: false, blocked: 'disabled' | 'short' }}
+ * `resume` continues a ticket that already ran; it is allowed while vouchers are suspended.
+ *
+ * @returns {{ ok: true, charged: boolean, firstUse: boolean, sessionEnd: Date }
+ *   | { ok: false, blocked: 'disabled' | 'short' | 'ended' }}
  */
 export async function recordVoucherUse(tx, {
   voucher,
@@ -36,13 +58,23 @@ export async function recordVoucherUse(tx, {
   sessionStart,
   sessionEnd,
   macBindCount = 0,
+  resume = false,
 }) {
-  const owner = await tx.owner.findUnique({
-    where: { id: ownerId },
-    select: { vouchersEnabled: true },
-  });
-  if (!owner?.vouchersEnabled) {
-    return { ok: false, blocked: 'disabled' };
+  const firstUse = voucher.status === 'UNUSED';
+
+  if (!resume || firstUse) {
+    const owner = await tx.owner.findUnique({
+      where: { id: ownerId },
+      select: { vouchersEnabled: true },
+    });
+    if (!owner?.vouchersEnabled) {
+      return { ok: false, blocked: 'disabled' };
+    }
+  }
+
+  const rowEnd = firstUse ? sessionEnd : voucherEntitlementEndsAt(voucher);
+  if (!rowEnd || rowEnd <= sessionStart) {
+    return { ok: false, blocked: 'ended' };
   }
 
   const prior = await tx.transaction.findMany({
@@ -101,7 +133,7 @@ export async function recordVoucherUse(tx, {
       ownerCreditXaf: 0,
       status: 'SUCCESS',
       sessionStart,
-      sessionEnd,
+      sessionEnd: rowEnd,
       macBindCount,
     },
   });
@@ -111,12 +143,21 @@ export async function recordVoucherUse(tx, {
     data: {
       status: 'REDEEMED',
       redeemedAt: voucher.redeemedAt ?? sessionStart,
+      entitlementEndsAt: rowEnd,
       redeemedMac: subscriberMac ?? voucher.redeemedMac,
       routerId,
     },
   });
 
-  return { ok: true, charged: amountXaf > 0 || platformFeeXaf > 0 };
+  return { ok: true, charged: amountXaf > 0 || platformFeeXaf > 0, firstUse, sessionEnd: rowEnd };
+}
+
+async function hasActiveRow(db, voucherId, now) {
+  const active = await db.transaction.findFirst({
+    where: { voucherId, status: 'SUCCESS', sessionEnd: { gt: now } },
+    select: { id: true },
+  });
+  return Boolean(active);
 }
 
 async function hasFeeRow(db, voucherId) {
@@ -125,6 +166,52 @@ async function hasFeeRow(db, voucherId) {
     select: { amountXaf: true, platformFeeXaf: true },
   });
   return prior.some(isFeeBearing);
+}
+
+/**
+ * A used ticket is online on the router with no live session row (the guest logged back in on
+ * the Hex after logout). Record a zero-fee row while time remains; disconnect it once time ends.
+ */
+async function reconcileRedeemedVoucher(router, voucher, entry, username) {
+  const now = new Date();
+  if (await hasActiveRow(prisma, voucher.id, now)) return;
+
+  const endsAt = voucherEntitlementEndsAt(voucher);
+  if (!endsAt) return;
+
+  if (endsAt <= now) {
+    await kickUser({ routerId: router.id, username, macAddress: null });
+    await prisma.voucher.update({
+      where: { id: voucher.id },
+      data: { routerReleasedAt: now },
+    });
+    return;
+  }
+
+  await prisma.$transaction(
+    async (tx) => {
+      const locked = await tx.voucher.findUnique({
+        where: { id: voucher.id },
+        include: { package: true },
+      });
+      if (!locked || locked.status !== 'REDEEMED') return null;
+      if (await hasActiveRow(tx, locked.id, now)) return null;
+      return recordVoucherUse(tx, {
+        voucher: locked,
+        ownerId: router.location.ownerId,
+        locationId: router.locationId,
+        routerId: router.id,
+        subscriberMac: entry.mac || null,
+        deviceId: entry.mac ? `router:${entry.mac}` : `router:${username}`,
+        hotspotUsername: locked.code,
+        hotspotPin: locked.pin,
+        sessionStart: now,
+        sessionEnd: endsAt,
+        resume: true,
+      });
+    },
+    { isolationLevel: 'Serializable' }
+  );
 }
 
 /** Charge a voucher that logged in on the router, or disconnect it when the fee cannot be taken. */
@@ -138,8 +225,11 @@ export async function settleHotspotVoucherLogins(router, entries) {
         include: { package: true },
       });
       if (!voucher || voucher.status === 'REVOKED' || voucher.status === 'EXPIRED') continue;
+      if (voucher.status === 'REDEEMED') {
+        await reconcileRedeemedVoucher(router, voucher, entry, username);
+        continue;
+      }
       if (await hasFeeRow(prisma, voucher.id)) continue;
-      if (voucher.status === 'REDEEMED') continue;
 
       const now = new Date();
       const sessionEnd = new Date(now.getTime() + (voucher.package?.durationMinutes || 0) * 60 * 1000);

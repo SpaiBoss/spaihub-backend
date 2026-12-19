@@ -542,7 +542,7 @@ describe('voucher platform fee', () => {
 
   it('does not charge a legacy redeemed voucher again inside recordVoucherUse', async () => {
     seedShop({ vouchersEnabled: true, wallet: 5000 });
-    const voucher = seedVoucher({ status: 'REDEEMED' });
+    const voucher = seedVoucher({ status: 'REDEEMED', redeemedAt: new Date(Date.now() - 10 * 60000) });
     const result = await recordVoucherUse(prisma, {
       voucher,
       ownerId: 'owner-1',
@@ -554,7 +554,7 @@ describe('voucher platform fee', () => {
       sessionStart: new Date(),
       sessionEnd: new Date(Date.now() + 60000),
     });
-    expect(result).toEqual({ ok: true, charged: false });
+    expect(result).toMatchObject({ ok: true, charged: false, firstUse: false });
     expect(state.owners.get('owner-1').walletBalance).toBe(5000);
     expect(state.transactions[0].amountXaf).toBe(0);
   });

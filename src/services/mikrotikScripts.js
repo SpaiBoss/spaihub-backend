@@ -87,6 +87,19 @@ export function commandToRouterOs(cmd) {
   if (cmd.type === 'KICK_USER') {
     const macAddress = cmd.payload?.macAddress;
     const safeMac = macAddress ? escapeRouterOsString(macAddress) : null;
+
+    // Disconnect one phone but keep the hotspot user, so a voucher can log in again with its
+    // uptime and byte counters intact.
+    if (cmd.payload?.keepUser) {
+      const target = safeMac ? `mac-address="${safeMac}"` : 'user=$username';
+      return [
+        `# SpaiHub KICK_USER ${cmd.id} (keep user)`,
+        `:local username "${safeUsername}"`,
+        `/ip hotspot active remove [find ${target}]`,
+        `/ip hotspot cookie remove [find ${target}]`,
+      ].join('\n');
+    }
+
     const lines = [
       `# SpaiHub KICK_USER ${cmd.id}`,
       `:local username "${safeUsername}"`,

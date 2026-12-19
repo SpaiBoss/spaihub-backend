@@ -16,9 +16,11 @@ export async function disconnectDeviceOnly(transaction, macAddress) {
 
 /**
  * End a SpaiHub session in the database and ask the router adapter to disconnect.
+ * `keepUser` disconnects the device but leaves the hotspot user on the router (voucher logout:
+ * the ticket keeps running and the guest can log in again).
  * @returns {{ ended: boolean, kickResult?: object|null }}
  */
-export async function endHotspotSession(transaction) {
+export async function endHotspotSession(transaction, { keepUser = false } = {}) {
   if (!transaction) return { ended: false, kickResult: null };
 
   const now = new Date();
@@ -31,6 +33,7 @@ export async function endHotspotSession(transaction) {
       routerId: transaction.routerId,
       username: transaction.hotspotUsername,
       macAddress: transaction.subscriberMac,
+      ...(keepUser ? { keepUser: true } : {}),
     });
 
     await prisma.transaction.updateMany({

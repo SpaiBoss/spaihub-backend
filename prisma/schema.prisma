@@ -442,6 +442,8 @@ model Voucher {
   status      VoucherStatus @default(UNUSED)
   expiresAt   DateTime?
   redeemedAt  DateTime?
+  entitlementEndsAt DateTime?
+  routerReleasedAt  DateTime?
   redeemedMac String?
   routerId    String?
   createdAt   DateTime      @default(now())

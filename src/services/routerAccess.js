@@ -82,6 +82,7 @@ export async function kickUser({
   username,
   macAddress = null,
   clientIp = null,
+  keepUser = false,
 }) {
   const type = await resolveAdapterType(routerId, adapterType);
   const session = {
@@ -90,6 +91,7 @@ export async function kickUser({
     username,
     mac: macAddress,
     ip: clientIp,
+    ...(keepUser ? { keepUser: true } : {}),
   };
   const result = await getAdapter(type).revoke(session);
   // RADIUS (and similar) cannot force-disconnect until CoA/WireGuard. Ending the SpaiHub

@@ -7,6 +7,7 @@ import logger from '../utils/logger.js';
 
 const sessionSelect = {
   id: true,
+  voucherId: true,
   deviceId: true,
   sessionEnd: true,
   sessionStart: true,

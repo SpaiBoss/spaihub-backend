@@ -47,7 +47,7 @@ export async function grantAccess({
   });
 }
 
-export async function kickUser({ routerId, username, macAddress = null }) {
+export async function kickUser({ routerId, username, macAddress = null, keepUser = false }) {
   await prisma.routerCommand.create({
     data: {
       routerId,
@@ -55,6 +55,7 @@ export async function kickUser({ routerId, username, macAddress = null }) {
       payload: {
         username,
         macAddress: macAddress ?? null,
+        ...(keepUser ? { keepUser: true } : {}),
       },
     },
   });

@@ -784,34 +784,6 @@ export async function redeemVoucher(req, res, next) {
     const { routerToken } = req.params;
     const { code, pin, macAddress, deviceId } = req.body;
 
-    if (normalizeCameroonMobileLocal(code)) {
-      const router = await loadPortalRouter(routerToken);
-      const accessError = portalAccessError(router);
-      if (accessError) {
-        return res.status(accessError.status).json({ error: accessError.error });
-      }
-      const wifiResult = await performMomoWifiLogin({
-        router,
-        phone: code,
-        pin,
-        deviceId,
-        macAddress,
-        provisionHotspotUser,
-      });
-      if (wifiResult.ok) {
-        return res.json({
-          message: wifiResult.message,
-          sessionEnd: wifiResult.sessionEnd,
-          packageName: wifiResult.packageName,
-          hotspotUsername: wifiResult.hotspotUsername,
-          hotspotPin: wifiResult.hotspotPin,
-        });
-      }
-      if (wifiResult.error !== GUEST_WIFI_LOGIN_INVALID) {
-        return res.status(wifiResult.status).json({ error: wifiResult.error });
-      }
-    }
-
     const result = await performVoucherRedeem({
       routerToken,
       code,

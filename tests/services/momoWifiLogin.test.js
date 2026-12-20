@@ -103,8 +103,8 @@ describe('MoMo WiFi login resume', () => {
     expect(state.transactions[0].sessionEnd).toEqual(state.transactions[0].entitlementEndsAt);
     expect(grant).toHaveBeenCalled();
     const minutes = grant.mock.calls[0][0].sessionMinutes;
-    expect(minutes).toBeGreaterThan(49);
-    expect(minutes).toBeLessThanOrEqual(50);
+    expect(minutes).toBeGreaterThan(1430 - 11);
+    expect(minutes).toBeLessThanOrEqual(1430);
   });
 
   it('rejects wrong pin', async () => {
@@ -119,10 +119,43 @@ describe('MoMo WiFi login resume', () => {
     expect(result).toMatchObject({ ok: false, error: expect.any(String) });
   });
 
+  it('resumes when DB entitlement matched shortened sessionEnd after logout', async () => {
+    const sessionStart = new Date(Date.now() - 10 * MINUTE);
+    seedPaid({
+      sessionStart,
+      sessionEnd: new Date(Date.now() - MINUTE),
+      entitlementEndsAt: new Date(Date.now() - MINUTE),
+      package: {
+        name: '1 Day',
+        type: 'TIME_BASED',
+        durationMinutes: 1440,
+        maxSharedDevices: 1,
+        uploadSpeedMbPerSec: 1,
+      },
+    });
+    const result = await performMomoWifiLogin({
+      router,
+      phone: '654300267',
+      pin: '599725',
+      deviceId: DEVICE,
+      provisionHotspotUser: grant,
+    });
+    expect(result.ok).toBe(true);
+    expect(grant).toHaveBeenCalled();
+  });
+
   it('rejects expired paid time', async () => {
     seedPaid({
+      sessionStart: new Date(Date.now() - 1441 * MINUTE),
       entitlementEndsAt: new Date(Date.now() - MINUTE),
       sessionEnd: new Date(Date.now() - 2 * MINUTE),
+      package: {
+        name: '1 Day',
+        type: 'TIME_BASED',
+        durationMinutes: 1440,
+        maxSharedDevices: 1,
+        uploadSpeedMbPerSec: 1,
+      },
     });
     const result = await performMomoWifiLogin({
       router,
@@ -137,8 +170,12 @@ describe('MoMo WiFi login resume', () => {
   it('keeps hotspot user on router after MoMo logout while time remains', () => {
     const session = seedPaid();
     expect(shouldKeepHotspotUserOnLogout(session)).toBe(true);
-    expect(shouldKeepHotspotUserOnLogout({ ...session, entitlementEndsAt: new Date(Date.now() - MINUTE) })).toBe(
-      false
-    );
+    expect(
+      shouldKeepHotspotUserOnLogout({
+        ...session,
+        sessionStart: new Date(Date.now() - 1441 * MINUTE),
+        entitlementEndsAt: new Date(Date.now() - MINUTE),
+      })
+    ).toBe(false);
   });
 });

@@ -8,7 +8,20 @@ import * as routerAccess from './routerAccess.js';
 export const GUEST_WIFI_LOGIN_INVALID = 'wifiLoginInvalid';
 export const GUEST_WIFI_TIME_ENDED = 'wifiTimeEnded';
 
+/** Paid MoMo ticket end: fixed at purchase from package duration (logout must not shorten this). */
+export function momoPaidTicketEndsAt(transaction) {
+  const minutes = transaction?.package?.durationMinutes;
+  const start = transaction?.sessionStart ? new Date(transaction.sessionStart) : null;
+  if (start && minutes != null && minutes > 0) {
+    return new Date(start.getTime() + minutes * 60_000);
+  }
+  return null;
+}
+
 export function momoEntitlementEndsAt(transaction) {
+  const ticketEnd = momoPaidTicketEndsAt(transaction);
+  if (ticketEnd) return ticketEnd;
+
   if (transaction?.entitlementEndsAt) return new Date(transaction.entitlementEndsAt);
   if (
     transaction?.status === 'SUCCESS' &&

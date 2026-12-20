@@ -1,4 +1,5 @@
 import prisma from '../utils/prisma.js';
+import logger from '../utils/logger.js';
 import { normalizeMac } from '../utils/deviceId.js';
 import { normalizeCameroonMobileLocal } from '../utils/phone.js';
 import { resolvePackageAccessLimits, normalizeMaxSharedDevices } from '../utils/packageAccess.js';
@@ -176,7 +177,7 @@ export async function performMomoWifiLogin({ router, phone, pin, deviceId, macAd
       username: updated.hotspotUsername,
       password: updated.hotspotPin,
       macAddress: normalizedMac,
-      sessionMinutes: remainingEntitlementMinutes(endsAt, now),
+      sessionMinutes: remainingEntitlementMinutes(momoEntitlementEndsAt(updated), now),
     });
   }
 
@@ -190,4 +191,76 @@ export async function performMomoWifiLogin({ router, phone, pin, deviceId, macAd
     package: updated.package,
     resumed: true,
   };
+}
+
+function isSpaiVoucherUsername(username) {
+  return /^SPAI-/i.test(String(username || '').trim());
+}
+
+/**
+ * Hex reports who is online (hotspot-active). Keep MoMo tickets aligned with the router:
+ * kick expired paid users; refresh cloud session rows when the guest logged in on the CHR directly.
+ */
+export async function settleHotspotMomoLogins(router, entries) {
+  for (const entry of entries) {
+    const username = String(entry.username || '').trim();
+    if (!username || isSpaiVoucherUsername(username)) continue;
+
+    const phone = normalizeCameroonMobileLocal(username);
+    if (!phone) continue;
+
+    try {
+      const purchase = await prisma.transaction.findFirst({
+        where: {
+          routerId: router.id,
+          status: 'SUCCESS',
+          voucherId: null,
+          subscriberPhone: phone,
+          hotspotUsername: phone,
+          amountXaf: { gt: 0 },
+        },
+        include: { package: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!purchase) continue;
+
+      const now = new Date();
+      const endsAt = momoEntitlementEndsAt(purchase);
+
+      if (!endsAt || endsAt <= now) {
+        await routerAccess.kickUser({
+          routerId: router.id,
+          username: phone,
+          macAddress: entry.mac || null,
+        });
+        if (!purchase.routerReleasedAt) {
+          await prisma.transaction.update({
+            where: { id: purchase.id },
+            data: { routerReleasedAt: now },
+          });
+        }
+        continue;
+      }
+
+      const sessionActive = purchase.sessionEnd && new Date(purchase.sessionEnd) > now;
+      if (sessionActive) continue;
+
+      const mac = entry.mac ? normalizeMac(entry.mac) : null;
+      await prisma.transaction.update({
+        where: { id: purchase.id },
+        data: {
+          sessionEnd: endsAt,
+          entitlementEndsAt: endsAt,
+          subscriberMac: mac ?? purchase.subscriberMac,
+          kickedAt: null,
+        },
+      });
+    } catch (err) {
+      logger.warn('MoMo hotspot-active reconcile failed', {
+        routerId: router.id,
+        username,
+        error: err.message,
+      });
+    }
+  }
 }

@@ -34,6 +34,7 @@ const { state, prisma, routerAccessMock } = vi.hoisted(() => {
   const routerAccessMock = {
     grantAccess: vi.fn(async () => ({})),
     rebindMac: vi.fn(async () => ({})),
+    kickUser: vi.fn(async () => ({})),
   };
   return { state, prisma, routerAccessMock };
 });
@@ -41,9 +42,12 @@ const { state, prisma, routerAccessMock } = vi.hoisted(() => {
 vi.mock('../../src/utils/prisma.js', () => ({ default: prisma }));
 vi.mock('../../src/services/routerAccess.js', () => routerAccessMock);
 
-const { performMomoWifiLogin, GUEST_WIFI_TIME_ENDED, shouldKeepHotspotUserOnLogout } = await import(
-  '../../src/services/momoWifiLogin.js'
-);
+const {
+  performMomoWifiLogin,
+  GUEST_WIFI_TIME_ENDED,
+  shouldKeepHotspotUserOnLogout,
+  settleHotspotMomoLogins,
+} = await import('../../src/services/momoWifiLogin.js');
 
 const MINUTE = 60 * 1000;
 const DEVICE = '11111111-1111-4111-8111-111111111111';
@@ -165,6 +169,32 @@ describe('MoMo WiFi login resume', () => {
       provisionHotspotUser: grant,
     });
     expect(result).toMatchObject({ ok: false, error: GUEST_WIFI_TIME_ENDED });
+  });
+
+  it('kicks expired MoMo users reported by hotspot-active', async () => {
+    seedPaid({
+      sessionStart: new Date(Date.now() - 1441 * MINUTE),
+      sessionEnd: new Date(Date.now() - MINUTE),
+      entitlementEndsAt: new Date(Date.now() - MINUTE),
+    });
+    await settleHotspotMomoLogins(
+      { id: 'router-1', location: { ownerId: 'o1', id: 'loc-1' } },
+      [{ username: '654300267', mac: 'AA:BB:CC:DD:EE:FF' }]
+    );
+    expect(routerAccessMock.kickUser).toHaveBeenCalled();
+  });
+
+  it('syncs cloud session when guest is on Hex with time left after portal logout', async () => {
+    seedPaid({
+      sessionEnd: new Date(Date.now() - MINUTE),
+      entitlementEndsAt: new Date(Date.now() + 50 * MINUTE),
+    });
+    await settleHotspotMomoLogins(
+      { id: 'router-1', location: { ownerId: 'o1', id: 'loc-1' } },
+      [{ username: '654300267', mac: 'AA:BB:CC:DD:EE:FF' }]
+    );
+    expect(state.transactions[0].sessionEnd.getTime()).toBeGreaterThan(Date.now());
+    expect(routerAccessMock.kickUser).not.toHaveBeenCalled();
   });
 
   it('keeps hotspot user on router after MoMo logout while time remains', () => {

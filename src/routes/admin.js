@@ -42,6 +42,11 @@ import {
   getCapabilityAudit,
 } from '../controllers/adminCapabilityController.js';
 import { createTotpSecurityHandlers } from '../controllers/totpSecurityController.js';
+import {
+  adminActivateOwnerAppRelease,
+  adminCreateOwnerAppRelease,
+  adminListOwnerAppReleases,
+} from '../controllers/ownerAppReleaseController.js';
 import rateLimit from 'express-rate-limit';
 
 const totpLimiter = rateLimit({
@@ -104,5 +109,9 @@ router.patch('/contributor-links/:id', updateContributorLink);
 router.post('/contributor-links/:id/meters', postContributorLinkMeter);
 router.get('/contributor-withdrawals', listContributorWithdrawals);
 router.post('/contributor-withdrawals/:id/process', processContributorWithdrawal);
+
+router.get('/owner-app/releases', adminListOwnerAppReleases);
+router.post('/owner-app/releases', adminCreateOwnerAppRelease);
+router.patch('/owner-app/releases/:id/activate', adminActivateOwnerAppRelease);
 
 export default router;

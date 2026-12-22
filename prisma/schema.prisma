@@ -1,4 +1,4 @@
-generator client {
+﻿generator client {
   provider = "prisma-client-js"
 }
 
@@ -576,4 +576,18 @@ model ContributorWalletLedgerEntry {
   contributor Contributor @relation(fields: [contributorId], references: [id], onDelete: Cascade)
 
   @@index([contributorId, createdAt])
+}
+
+/// Active row is the APK served at GET /api/public/owner-app/download (R2 object key).
+model OwnerAppRelease {
+  id             String   @id @default(uuid())
+  versionLabel   String
+  r2ObjectKey    String
+  releaseNotes   String?
+  isActive       Boolean  @default(false)
+  downloadCount  Int      @default(0)
+  publishedAt    DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([isActive])
 }

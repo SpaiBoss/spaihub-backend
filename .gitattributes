@@ -1,0 +1,3 @@
+* text=auto
+prisma/schema.prisma text eol=lf
+prisma/migrations/** linguist-generated

@@ -238,6 +238,20 @@ export async function deleteOwnerLogo(logoUrl) {
   }
 }
 
+export async function readR2Object(key) {
+  const response = await getS3Client().send(
+    new GetObjectCommand({
+      Bucket: process.env.R2_BUCKET.trim(),
+      Key: key,
+    })
+  );
+  return {
+    body: response.Body,
+    contentType: response.ContentType || 'application/octet-stream',
+    contentLength: response.ContentLength,
+  };
+}
+
 export function getStorageMode() {
   return isR2Configured() ? 'r2' : 'local';
 }

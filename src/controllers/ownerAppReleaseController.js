@@ -1,12 +1,15 @@
+import path from 'path';
 import {
   activateOwnerAppRelease,
   createOwnerAppRelease,
   getActiveOwnerAppRelease,
   incrementAndGetActiveReleaseForDownload,
+  isValidOwnerAppR2Key,
   listOwnerAppReleases,
   publicApkUrl,
   serializePublicRelease,
 } from '../services/ownerAppRelease.js';
+import { isR2Configured, readR2Object } from '../services/objectStorage.js';
 
 export async function getPublicOwnerApp(req, res) {
   const release = await getActiveOwnerAppRelease();
@@ -19,12 +22,31 @@ export async function downloadPublicOwnerApp(req, res, next) {
     if (!release) {
       return res.status(404).json({ error: 'No owner app release is available' });
     }
-    const url = publicApkUrl(release.r2ObjectKey);
+    const key = release.r2ObjectKey;
+    if (!isValidOwnerAppR2Key(key)) {
+      return res.status(500).json({ error: 'Invalid release configuration' });
+    }
+
+    if (isR2Configured()) {
+      const object = await readR2Object(key);
+      const filename = path.basename(key);
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      if (object.contentLength) {
+        res.setHeader('Content-Length', String(object.contentLength));
+      }
+      return object.body.pipe(res);
+    }
+
+    const url = publicApkUrl(key);
     if (!url) {
       return res.status(503).json({ error: 'Download is not configured' });
     }
     res.redirect(302, url);
   } catch (err) {
+    if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) {
+      return res.status(404).json({ error: 'APK file not found' });
+    }
     next(err);
   }
 }

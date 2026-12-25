@@ -20,6 +20,7 @@ import {
 } from '../utils/pendingPayment.js';
 import { logMetric } from '../services/walletLedger.js';
 import { notifyPaymentConfirmed } from '../services/whatsappNotify.js';
+import { notifyPaymentReceived } from '../services/ownerNotify.js';
 import { disconnectDeviceOnly, endHotspotSession } from '../services/sessionLifecycle.js';
 import {
   GUEST_WIFI_LOGIN_INVALID,
@@ -27,7 +28,7 @@ import {
   performMomoWifiLogin,
   shouldKeepHotspotUserOnLogout,
 } from '../services/momoWifiLogin.js';
-import { getPlatformFeePercent } from '../utils/platformConfig.js';
+import { platformFeeXafFromFace, resolvePlatformFeePercent } from '../utils/platformConfig.js';
 import {
   GUEST_VOUCHER_BLOCKED,
   GUEST_VOUCHER_TIME_ENDED,
@@ -67,7 +68,7 @@ async function loadPortalRouter(routerToken, { includePackages = false } = {}) {
     include: {
       location: {
         include: {
-          owner: { select: { status: true, ...brandingSelectFields() } },
+          owner: { select: { status: true, platformFeePercent: true, ...brandingSelectFields() } },
           ...(includePackages
             ? { packages: { where: { isActive: true }, orderBy: { priceXaf: 'asc' } } }
             : {}),
@@ -396,7 +397,8 @@ export async function initiatePayment(req, res, next) {
       });
     }
 
-    const platformFeeXaf = Math.floor(pkg.priceXaf * (getPlatformFeePercent() / 100));
+    const feePercent = resolvePlatformFeePercent(router.location.owner);
+    const platformFeeXaf = platformFeeXafFromFace(pkg.priceXaf, feePercent);
     const ownerCreditXaf = pkg.priceXaf - platformFeeXaf;
 
     const transaction = await prisma.transaction.create({
@@ -912,6 +914,7 @@ export async function processCampayStatus(reference, status) {
 
     if (completed?.status === 'SUCCESS') {
       notifyPaymentConfirmed(completed).catch(() => {});
+      await notifyPaymentReceived(completed, { locationName: transaction.location?.name });
     }
 
     return completed;

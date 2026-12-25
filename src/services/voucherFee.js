@@ -3,14 +3,13 @@ import logger from '../utils/logger.js';
 import { getOwnerAvailableXaf } from './contributorReserve.js';
 import { recordLedgerEntry } from './walletLedger.js';
 import { kickUser } from './routerAccess.js';
-import { getPlatformFeePercent } from '../utils/platformConfig.js';
+import { platformFeeXafFromFace, resolvePlatformFeePercent } from '../utils/platformConfig.js';
 
 export const VOUCHER_FINE_XAF = 10000;
 export const GUEST_VOUCHER_BLOCKED = 'voucherAskStaff';
 
-export function voucherPlatformFeeXaf(faceValue) {
-  const face = Math.max(0, Math.floor(Number(faceValue) || 0));
-  return Math.floor(face * (getPlatformFeePercent() / 100));
+export function voucherPlatformFeeXaf(faceValue, feePercent) {
+  return platformFeeXafFromFace(faceValue, feePercent);
 }
 
 export const GUEST_VOUCHER_TIME_ENDED = 'voucherTimeEnded';
@@ -62,11 +61,12 @@ export async function recordVoucherUse(tx, {
 }) {
   const firstUse = voucher.status === 'UNUSED';
 
+  const owner = await tx.owner.findUnique({
+    where: { id: ownerId },
+    select: { vouchersEnabled: true, platformFeePercent: true },
+  });
+
   if (!resume || firstUse) {
-    const owner = await tx.owner.findUnique({
-      where: { id: ownerId },
-      select: { vouchersEnabled: true },
-    });
     if (!owner?.vouchersEnabled) {
       return { ok: false, blocked: 'disabled' };
     }
@@ -90,7 +90,7 @@ export async function recordVoucherUse(tx, {
   if (!alreadyCharged && !legacyRedeem) {
     const face = voucher.faceValueXaf ?? voucher.package?.priceXaf ?? 0;
     amountXaf = Math.max(0, Math.floor(Number(face) || 0));
-    platformFeeXaf = voucherPlatformFeeXaf(amountXaf);
+    platformFeeXaf = voucherPlatformFeeXaf(amountXaf, resolvePlatformFeePercent(owner));
     if (voucher.faceValueXaf == null && amountXaf > 0) {
       await tx.voucher.update({
         where: { id: voucher.id },

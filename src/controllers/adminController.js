@@ -16,7 +16,12 @@ import { countDeadLetterCommands } from '../services/routerCommandService.js';
 import { processCampayStatus } from '../controllers/portalController.js';
 import { normalizeCampayStatus } from '../utils/pendingPayment.js';
 import { requireAdminTotpIfEnabled } from './adminAuthController.js';
+import {
+  isValidOwnerPlatformFeeOverride,
+  resolvePlatformFeePercent,
+} from '../utils/platformConfig.js';
 import { recordLedgerEntry } from '../services/walletLedger.js';
+import { notifyWithdrawalStatus } from '../services/ownerNotify.js';
 import { VOUCHER_FINE_XAF } from '../services/voucherFee.js';
 import {
   startOfDay,
@@ -182,11 +187,47 @@ export async function getOwners(req, res, next) {
       createdAt: owner.createdAt,
       vouchersEnabled: owner.vouchersEnabled === true,
       voucherAccessRequestedAt: owner.voucherAccessRequestedAt || null,
+      platformFeePercent: resolvePlatformFeePercent(owner),
+      platformFeePercentOverride: owner.platformFeePercent ?? null,
     }));
 
     res.json({
       owners: ownerStats,
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function patchOwnerPlatformFee(req, res, next) {
+  try {
+    const { id } = req.params;
+    let { platformFeePercent } = req.body ?? {};
+    if (platformFeePercent === undefined) {
+      return res.status(400).json({ error: 'platformFeePercent is required (number 5–30 or null)' });
+    }
+    if (platformFeePercent === 'null' || platformFeePercent === '') {
+      platformFeePercent = null;
+    }
+    if (platformFeePercent !== null) {
+      platformFeePercent = Number(platformFeePercent);
+    }
+    if (!isValidOwnerPlatformFeeOverride(platformFeePercent)) {
+      return res.status(400).json({
+        error: 'platformFeePercent must be an integer from 5 to 30, or null for default',
+      });
+    }
+    const owner = await prisma.owner.findUnique({ where: { id } });
+    if (!owner) return res.status(404).json({ error: 'Owner not found' });
+
+    const updated = await prisma.owner.update({
+      where: { id },
+      data: { platformFeePercent },
+    });
+    res.json({
+      platformFeePercent: resolvePlatformFeePercent(updated),
+      platformFeePercentOverride: updated.platformFeePercent ?? null,
     });
   } catch (err) {
     next(err);
@@ -468,6 +509,7 @@ export async function processWithdrawal(req, res, next) {
       }
 
       const updated = await prisma.withdrawal.findUnique({ where: { id } });
+      await notifyWithdrawalStatus(updated);
 
       try {
         await sendWithdrawalStatusEmail(withdrawal.owner.email, {

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../utils/prisma.js';
 import { isPreferredLocale } from '../utils/locale.js';
 import { consumeTotpOrBackup, isTotpEnabled, totpErrorPayload } from '../services/totp.js';
+import { resolvePlatformFeePercent } from '../utils/platformConfig.js';
 
 export async function getMe(req, res, next) {
   try {
@@ -16,6 +17,8 @@ export async function getMe(req, res, next) {
       preferredLocale: owner.preferredLocale || 'en',
       vouchersEnabled: owner.vouchersEnabled === true,
       voucherAccessRequestedAt: owner.voucherAccessRequestedAt || null,
+      platformFeePercent: resolvePlatformFeePercent(owner),
+      platformFeePercentOverride: owner.platformFeePercent ?? null,
     });
   } catch (err) {
     next(err);

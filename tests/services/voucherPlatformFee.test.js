@@ -303,9 +303,10 @@ describe('voucher platform fee', () => {
     delete process.env.PLATFORM_FEE_PERCENT;
   });
 
-  it('charges 10 percent of face value', () => {
-    expect(voucherPlatformFeeXaf(10000)).toBe(1000);
-    expect(voucherPlatformFeeXaf(1000)).toBe(100);
+  it('charges the given percent of face value', () => {
+    expect(voucherPlatformFeeXaf(10000, 10)).toBe(1000);
+    expect(voucherPlatformFeeXaf(1000, 10)).toBe(100);
+    expect(voucherPlatformFeeXaf(1000, 5)).toBe(50);
   });
 
   it('stores a voucher request only after the warning is confirmed', async () => {
@@ -376,6 +377,25 @@ describe('voucher platform fee', () => {
     );
     expect(enabled.body.vouchersEnabled).toBe(true);
     expect(state.owners.get('owner-1').voucherAccessRequestedAt).toBeNull();
+  });
+
+  it('uses per-owner platform fee percent on first redeem', async () => {
+    seedShop({ vouchersEnabled: true, wallet: 5000 });
+    state.owners.get('owner-1').platformFeePercent = 5;
+    seedVoucher();
+
+    const res = resMock();
+    await redeemVoucher(
+      {
+        params: { routerToken: 'token-1' },
+        body: { code: 'SPAI-ABCD-EFGH', pin: '1234', deviceId: '11111111-1111-4111-8111-111111111111' },
+      },
+      res,
+      vi.fn(),
+    );
+    expect(res.statusCode).toBe(200);
+    expect(state.owners.get('owner-1').walletBalance).toBe(4950);
+    expect(state.transactions[0]).toMatchObject({ platformFeeXaf: 50 });
   });
 
   it('debits the fee once, leaves extra devices at zero, and ignores a reconnect', async () => {

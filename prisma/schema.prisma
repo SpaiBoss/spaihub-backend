@@ -149,6 +149,7 @@ model Owner {
   vouchersEnabled     Boolean     @default(false)
   voucherAccessRequestedAt DateTime?
   preferredLocale     String      @default("en")
+  platformFeePercent  Int?
   totpSecretEnc         String?
   totpPendingSecretEnc  String?
   totpEnabledAt         DateTime?

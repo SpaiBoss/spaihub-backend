@@ -255,6 +255,8 @@ export async function getRouterStatus(req, res, next) {
         status: r.status,
         lastSeenAt: r.lastSeenAt,
         locationName: r.location.name,
+        healthAt: r.healthAt,
+        healthSnapshot: r.healthSnapshot,
       }))
     );
   } catch (err) {

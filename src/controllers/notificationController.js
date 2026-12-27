@@ -1,5 +1,32 @@
 import prisma from '../utils/prisma.js';
 import { ensureNotificationPrefs } from '../services/ownerNotify.js';
+import {
+  isExpoPushToken,
+  registerOwnerPushDevice,
+  unregisterOwnerPushDevice,
+} from '../services/ownerPushDevices.js';
+
+async function changePushDevice(req, res, next, change) {
+  const token = req.body?.token;
+  if (!isExpoPushToken(token)) {
+    return res.status(400).json({ error: 'A valid Expo push token is required' });
+  }
+  try {
+    await change(req.owner.id, token);
+    return res.status(204).end();
+  } catch (err) {
+    // Prisma error messages can include the token from the failed database operation.
+    return next(new Error('Could not update push device registration'));
+  }
+}
+
+export function registerPushDevice(req, res, next) {
+  return changePushDevice(req, res, next, registerOwnerPushDevice);
+}
+
+export function unregisterPushDevice(req, res, next) {
+  return changePushDevice(req, res, next, unregisterOwnerPushDevice);
+}
 
 function serializeNotification(n) {
   return {

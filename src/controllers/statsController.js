@@ -154,10 +154,18 @@ export async function getRevenueChart(req, res, next) {
         status: 'SUCCESS',
         createdAt: { gte: from },
       },
-      select: { createdAt: true, amountXaf: true },
+      select: { createdAt: true, amountXaf: true, voucherId: true },
     });
 
-    res.json(buildDailyChart(transactions, days, 'amountXaf'));
+    const gross = buildDailyChart(transactions, days, 'amountXaf');
+    const breakdown = new Map(gross.map(({ date }) => [date, { momo: 0, voucher: 0, paidSessions: 0 }]));
+    for (const tx of transactions) {
+      const day = breakdown.get(tx.createdAt.toISOString().slice(0, 10));
+      if (!day) continue;
+      day[tx.voucherId ? 'voucher' : 'momo'] += Number(tx.amountXaf);
+      day.paidSessions += 1;
+    }
+    res.json(gross.map((point) => ({ ...point, ...breakdown.get(point.date) })));
   } catch (err) {
     next(err);
   }

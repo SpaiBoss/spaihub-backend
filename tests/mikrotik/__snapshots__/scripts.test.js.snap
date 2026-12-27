@@ -163,8 +163,15 @@ exports[`buildRouterSetup > chr 1`] = `
 /system script add name=spaihub-heartbeat policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
 :local token "11111111-2222-3333-4444-555555555555"
 :local api "https://api.spaihub.test/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=https keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
 
 /system script add name=spaihub-commands policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
@@ -190,7 +197,10 @@ exports[`buildRouterSetup > chr 1`] = `
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
@@ -236,6 +246,10 @@ exports[`buildRouterSetup > chr 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
@@ -340,6 +354,10 @@ exports[`buildRouterSetup > chr 1`] = `
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
 
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
+
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
 /ip firewall filter remove [find comment~"spaihub-anti-tether"]
@@ -402,6 +420,10 @@ exports[`buildRouterSetup > chr 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
@@ -533,6 +555,10 @@ exports[`buildRouterSetup > chr 1`] = `
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
 
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
+
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
 /ip firewall filter remove [find comment~"spaihub-anti-tether"]
@@ -584,8 +610,15 @@ exports[`buildRouterSetup > chr 1`] = `
 /system script add name=spaihub-heartbeat policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
 :local token "11111111-2222-3333-4444-555555555555"
 :local api "https://api.spaihub.test/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=https keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
 
 /system script add name=spaihub-commands policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
@@ -611,7 +644,10 @@ exports[`buildRouterSetup > chr 1`] = `
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
@@ -660,8 +696,15 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /system script add name=spaihub-heartbeat policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
 :local token "11111111-2222-3333-4444-555555555555"
 :local api "https://api.spaihub.test/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=https keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
 
 /system script add name=spaihub-commands policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
@@ -687,7 +730,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
@@ -773,6 +819,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
@@ -877,6 +927,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
 
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
+
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
 /ip firewall filter remove [find comment~"spaihub-anti-tether"]
@@ -972,6 +1026,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
@@ -1077,6 +1135,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
 
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
+
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
 /ip firewall filter remove [find comment~"spaihub-anti-tether"]
@@ -1128,8 +1190,15 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 /system script add name=spaihub-heartbeat policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
 :local token "11111111-2222-3333-4444-555555555555"
 :local api "https://api.spaihub.test/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=https keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
 
 /system script add name=spaihub-commands policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
@@ -1155,7 +1224,10 @@ exports[`buildRouterSetup > physical, dedicated router (default) 1`] = `
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
@@ -1264,8 +1336,15 @@ exports[`connection script (heartbeat, commands, hotspot-active) > matches the g
 /system script add name=spaihub-heartbeat policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
 :local token "11111111-2222-3333-4444-555555555555"
 :local api "https://api.spaihub.test/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=https keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
 
 /system script add name=spaihub-commands policy=read,write,policy,test,password,sniff,sensitive,romon,dude,rest-api source={
@@ -1291,7 +1370,10 @@ exports[`connection script (heartbeat, commands, hotspot-active) > matches the g
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=https keep-result=no
 }
@@ -1372,6 +1454,10 @@ exports[`hotspot setup scripts > path A (existing hotspot) 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]
@@ -1478,6 +1564,10 @@ exports[`hotspot setup scripts > path B (create guest hotspot) 1`] = `
 /ip hotspot user profile add name=spaihub-3 shared-users=3 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-4 shared-users=4 mac-cookie-timeout=1d rate-limit="8M/24M"
 /ip hotspot user profile add name=spaihub-5 shared-users=5 mac-cookie-timeout=1d rate-limit="8M/24M"
+
+# SpaiHub free trial — disabled
+/ip hotspot set [find] trial-uptime=0s
+/ip hotspot user profile remove [find name="spaihub-trial"]
 
 # Remove legacy SpaiHub anti-tether rules (TTL=63 drop is unsafe on phones)
 /ip firewall mangle remove [find comment~"spaihub-anti-tether"]

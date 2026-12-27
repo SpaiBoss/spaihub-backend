@@ -1,5 +1,6 @@
 import prisma from '../utils/prisma.js';
 import { sendOwnerNotificationEmail } from './email.js';
+import { isOwnerPushEnabled } from './ownerExpoPush.js';
 import logger from '../utils/logger.js';
 
 const EMAIL_PREF_BY_TYPE = {
@@ -22,12 +23,52 @@ export async function ensureNotificationPrefs(ownerId) {
   return prisma.ownerNotificationPrefs.upsert({
     where: { ownerId },
     create: { ownerId, ...DEFAULT_PREFS },
-    update: {},
+    update: { ownerId },
   });
 }
 
+async function createNotification(data, { inAppEnabled, willEmail }) {
+  for (let attempt = 0; ; attempt += 1) {
+    const devices = isOwnerPushEnabled()
+      ? await prisma.ownerPushDevice.findMany({ where: { ownerId: data.ownerId }, select: { id: true } })
+      : [];
+    if (!inAppEnabled && !willEmail && devices.length === 0) return null;
+
+    try {
+      return await prisma.ownerNotification.create({
+        data: {
+          ...data,
+          ...(!inAppEnabled ? { readAt: new Date() } : {}),
+          ...(devices.length ? {
+            pushDeliveries: { createMany: { data: devices.map(({ id }) => ({ deviceId: id })) } },
+          } : {}),
+        },
+      });
+    } catch (err) {
+      if (err.code === 'P2002') return null;
+      // Registration can change between the read and the atomic notification/outbox write.
+      if (err.code !== 'P2003' || !devices.length || attempt === 2) throw err;
+    }
+  }
+}
+
+async function emailNotification(notification, email) {
+  const { id, ownerId, type, title, body } = notification;
+  try {
+    const to = email || (await prisma.owner.findUnique({
+      where: { id: ownerId },
+      select: { email: true },
+    }))?.email;
+    if (!to) return;
+    await sendOwnerNotificationEmail(to, { title, body });
+    await prisma.ownerNotification.update({ where: { id }, data: { emailSentAt: new Date() } });
+  } catch (err) {
+    logger.warn('Owner notification email failed', { ownerId, type, code: err.code });
+  }
+}
+
 /**
- * Create an in-app notification and optionally email the owner.
+ * Create an in-app notification, enqueue Expo deliveries, and optionally email the owner.
  * Idempotent on (ownerId, type, referenceId). Never throws to callers.
  */
 export async function notifyOwner({
@@ -38,6 +79,7 @@ export async function notifyOwner({
   referenceId,
   meta,
   email,
+  skipEmail = false,
 }) {
   try {
     if (!ownerId || !type || !title || !body || !referenceId) {
@@ -46,88 +88,21 @@ export async function notifyOwner({
 
     const prefs = await ensureNotificationPrefs(ownerId);
     const emailPrefKey = EMAIL_PREF_BY_TYPE[type];
-    const willEmail = Boolean(emailPrefKey && prefs[emailPrefKey]);
-
-    if (!prefs.inAppEnabled && !willEmail) {
-      return null;
-    }
-
-    let notification = null;
-
-    if (prefs.inAppEnabled) {
-      try {
-        notification = await prisma.ownerNotification.create({
-          data: {
-            ownerId,
-            type,
-            title,
-            body,
-            referenceId: String(referenceId),
-            meta: meta ?? undefined,
-          },
-        });
-      } catch (err) {
-        if (err.code === 'P2002') {
-          return null;
-        }
-        throw err;
-      }
-    } else {
-      // Email-only: still claim the unique row for idempotency (already marked read)
-      try {
-        notification = await prisma.ownerNotification.create({
-          data: {
-            ownerId,
-            type,
-            title,
-            body,
-            referenceId: String(referenceId),
-            meta: meta ?? undefined,
-            readAt: new Date(),
-          },
-        });
-      } catch (err) {
-        if (err.code === 'P2002') {
-          return null;
-        }
-        throw err;
-      }
-    }
-
-    if (willEmail) {
-      let toEmail = email;
-      if (!toEmail) {
-        const owner = await prisma.owner.findUnique({
-          where: { id: ownerId },
-          select: { email: true },
-        });
-        toEmail = owner?.email;
-      }
-
-      if (toEmail) {
-        try {
-          await sendOwnerNotificationEmail(toEmail, { title, body });
-          if (notification) {
-            await prisma.ownerNotification.update({
-              where: { id: notification.id },
-              data: { emailSentAt: new Date() },
-            });
-          }
-        } catch (err) {
-          logger.warn('Owner notification email failed', {
-            ownerId,
-            type,
-            error: err.message,
-          });
-        }
-      }
-    }
-
+    const willEmail = Boolean(!skipEmail && emailPrefKey && prefs[emailPrefKey]);
+    const notification = await createNotification({
+      ownerId, type, title, body, referenceId: String(referenceId), meta: meta ?? undefined,
+    }, { inAppEnabled: prefs.inAppEnabled, willEmail });
+    if (notification && willEmail) await emailNotification(notification, email);
     return notification;
   } catch (err) {
-    logger.warn('notifyOwner failed', { ownerId, type, error: err.message });
+    logger.warn('notifyOwner failed', { ownerId, type, code: err.code });
     return null;
   }
+}
+
+// Phase 2 adds bell and push delivery; existing transactional emails stay unchanged.
+function notifyOwnerInAppAndPush(event) {
+  return notifyOwner({ ...event, skipEmail: true });
 }
 
 export async function notifyPaymentReceived(transaction, { locationName } = {}) {
@@ -138,7 +113,7 @@ export async function notifyPaymentReceived(transaction, { locationName } = {}) 
   const credit = Number(transaction.ownerCreditXaf || 0);
   const place = locationName || 'your location';
 
-  return notifyOwner({
+  return notifyOwnerInAppAndPush({
     ownerId: transaction.ownerId,
     type: 'PAYMENT_RECEIVED',
     title: 'Payment received',
@@ -153,15 +128,15 @@ export async function notifyPaymentReceived(transaction, { locationName } = {}) 
   });
 }
 
-export async function notifyWithdrawalStatus(owner, withdrawal) {
-  if (!owner?.id || !withdrawal?.id) return null;
+export async function notifyWithdrawalStatus(withdrawal) {
+  if (!withdrawal?.id || !withdrawal.ownerId || !['APPROVED', 'REJECTED'].includes(withdrawal.status)) return null;
 
   const amount = Number(withdrawal.amountXaf || 0);
   const status = withdrawal.status;
   const approved = status === 'APPROVED';
 
-  return notifyOwner({
-    ownerId: owner.id,
+  return notifyOwnerInAppAndPush({
+    ownerId: withdrawal.ownerId,
     type: 'WITHDRAWAL_STATUS',
     title: approved ? 'Withdrawal approved' : 'Withdrawal rejected',
     body: approved
@@ -175,7 +150,6 @@ export async function notifyWithdrawalStatus(owner, withdrawal) {
       status,
       adminNote: withdrawal.adminNote || null,
     },
-    email: owner.email,
   });
 }
 
@@ -183,12 +157,13 @@ export async function notifyRouterOffline(ownerId, router, locationName) {
   if (!ownerId || !router?.id) return null;
 
   const place = locationName || 'a location';
-  return notifyOwner({
+  return notifyOwnerInAppAndPush({
     ownerId,
     type: 'ROUTER_OFFLINE',
     title: 'Router offline',
     body: `Router "${router.name}" at ${place} went offline.`,
-    referenceId: router.id,
+    // A new heartbeat gives the next outage its own identity without losing bell history.
+    referenceId: `${router.id}:${router.lastSeenAt?.toISOString() ?? 'no-heartbeat'}`,
     meta: {
       routerId: router.id,
       routerName: router.name,
@@ -197,37 +172,19 @@ export async function notifyRouterOffline(ownerId, router, locationName) {
   });
 }
 
-export async function clearRouterOfflineNotifications(routerId) {
-  if (!routerId) return;
-  try {
-    await prisma.ownerNotification.deleteMany({
-      where: {
-        type: 'ROUTER_OFFLINE',
-        referenceId: routerId,
-      },
-    });
-  } catch (err) {
-    logger.warn('Failed to clear router offline notifications', {
-      routerId,
-      error: err.message,
-    });
-  }
-}
-
 export async function notifyLowWallet(owner, thresholdXaf) {
   if (!owner?.id) return null;
 
   const balance = Number(owner.walletBalance || 0);
   const threshold = Number(thresholdXaf ?? 5000);
 
-  return notifyOwner({
+  return notifyOwnerInAppAndPush({
     ownerId: owner.id,
     type: 'LOW_WALLET',
     title: 'Low wallet balance',
     body: `Your wallet balance is ${balance.toLocaleString()} XAF (threshold ${threshold.toLocaleString()} XAF).`,
     referenceId: 'low-wallet',
     meta: { balanceXaf: balance, thresholdXaf: threshold },
-    email: owner.email,
   });
 }
 
@@ -239,7 +196,7 @@ export async function checkAndNotifyLowWallet(ownerId) {
   try {
     const owner = await prisma.owner.findUnique({
       where: { id: ownerId },
-      select: { id: true, email: true, walletBalance: true },
+      select: { id: true, walletBalance: true },
     });
     if (!owner) return;
 
@@ -265,40 +222,32 @@ export async function checkAndNotifyLowWallet(ownerId) {
 }
 
 export async function runLowWalletNotificationJob() {
-  const prefsRows = await prisma.ownerNotificationPrefs.findMany({
-    select: { ownerId: true, lowWalletThresholdXaf: true },
-  });
-
-  // Also check owners without prefs yet (use default threshold)
-  const ownersWithBalance = await prisma.owner.findMany({
-    where: { status: 'ACTIVE' },
-    select: { id: true, email: true, walletBalance: true },
-    take: 500,
-  });
-
-  const thresholdByOwner = new Map(
-    prefsRows.map((p) => [p.ownerId, p.lowWalletThresholdXaf])
-  );
-
+  let after;
+  let checked = 0;
   let notified = 0;
-  for (const owner of ownersWithBalance) {
-    const threshold = thresholdByOwner.get(owner.id) ?? DEFAULT_PREFS.lowWalletThresholdXaf;
-    const balance = Number(owner.walletBalance || 0);
-
-    if (balance > threshold) {
-      await prisma.ownerNotification.deleteMany({
-        where: {
-          ownerId: owner.id,
-          type: 'LOW_WALLET',
-          referenceId: 'low-wallet',
-        },
-      });
-      continue;
+  while (true) {
+    const owners = await prisma.owner.findMany({
+      where: { status: 'ACTIVE', ...(after ? { id: { gt: after } } : {}) },
+      select: {
+        id: true, walletBalance: true,
+        notificationPrefs: { select: { lowWalletThresholdXaf: true } },
+      },
+      orderBy: { id: 'asc' },
+      take: 500,
+    });
+    for (const owner of owners) {
+      const threshold = owner.notificationPrefs?.lowWalletThresholdXaf ?? DEFAULT_PREFS.lowWalletThresholdXaf;
+      if (Number(owner.walletBalance) > threshold) {
+        await prisma.ownerNotification.deleteMany({
+          where: { ownerId: owner.id, type: 'LOW_WALLET', referenceId: 'low-wallet' },
+        });
+      } else if (await notifyLowWallet(owner, threshold)) {
+        notified += 1;
+      }
     }
-
-    const result = await notifyLowWallet(owner, threshold);
-    if (result) notified += 1;
+    checked += owners.length;
+    if (owners.length < 500) break;
+    after = owners.at(-1).id;
   }
-
-  return { checked: ownersWithBalance.length, notified };
+  return { checked, notified };
 }

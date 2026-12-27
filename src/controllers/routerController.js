@@ -396,11 +396,9 @@ export async function deleteRouter(req, res, next) {
 
 export async function routerHeartbeat(req, res, next) {
   try {
-    await prisma.router.update({
-      where: { id: req.router.id },
-      data: { lastSeenAt: new Date(), status: 'ONLINE' },
-    });
-    res.json({ status: 'ok' });
+    const { applyRouterHeartbeat } = await import('../services/routerHeartbeatUpdate.js');
+    const result = await applyRouterHeartbeat(req.router.id, req.body);
+    res.json(result);
   } catch (err) {
     next(err);
   }

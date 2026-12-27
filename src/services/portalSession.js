@@ -4,6 +4,7 @@ import { normalizeMac } from '../utils/deviceId.js';
 import { normalizeCameroonMobileLocal } from '../utils/phone.js';
 import * as routerAccess from './routerAccess.js';
 import logger from '../utils/logger.js';
+import { usageFieldsForApi } from './hotspotUsageIngest.js';
 
 const sessionSelect = {
   id: true,
@@ -18,6 +19,8 @@ const sessionSelect = {
   hotspotUsername: true,
   hotspotPin: true,
   macBindCount: true,
+  usageBytesSeen: true,
+  usageReportedAt: true,
   package: {
     select: {
       name: true,
@@ -143,5 +146,7 @@ export function sessionResponse(session) {
     durationMinutes: session.package.durationMinutes,
     hotspotUsername: session.hotspotUsername,
     hotspotPin: session.hotspotPin,
+    ...usageFieldsForApi(session, session.package),
+    usageMeterNote: 'approximate',
   };
 }

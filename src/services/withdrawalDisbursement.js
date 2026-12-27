@@ -2,6 +2,7 @@ import prisma from '../utils/prisma.js';
 import * as campay from './campay.js';
 import { detectCameroonOperator, toCampayPhone } from '../utils/phone.js';
 import { recordLedgerEntry } from './walletLedger.js';
+import { notifyWithdrawalStatus } from './ownerNotify.js';
 
 const POLL_INTERVAL_MS = 2000;
 const POLL_ATTEMPTS = 30;
@@ -185,11 +186,9 @@ export async function completeWithdrawalDisbursement(withdrawalId) {
     },
   });
 
-  if (completed.count === 0) {
-    return prisma.withdrawal.findUnique({ where: { id: withdrawalId } });
-  }
-
-  return prisma.withdrawal.findUnique({ where: { id: withdrawalId } });
+  const updated = await prisma.withdrawal.findUnique({ where: { id: withdrawalId } });
+  if (completed.count) await notifyWithdrawalStatus(updated);
+  return updated;
 }
 
 export async function holdWithdrawalForAdminRetry(withdrawalId, reason, { clearCampayReference = false } = {}) {
@@ -203,7 +202,7 @@ export async function holdWithdrawalForAdminRetry(withdrawalId, reason, { clearC
 }
 
 export async function failWithdrawalAndRefund(withdrawal, reason) {
-  await prisma.$transaction(async (tx) => {
+  const rejected = await prisma.$transaction(async (tx) => {
     const rejected = await tx.withdrawal.updateMany({
       where: { id: withdrawal.id, status: 'PENDING' },
       data: {
@@ -214,7 +213,7 @@ export async function failWithdrawalAndRefund(withdrawal, reason) {
     });
 
     if (rejected.count === 0) {
-      return;
+      return false;
     }
 
     await tx.owner.update({
@@ -229,5 +228,9 @@ export async function failWithdrawalAndRefund(withdrawal, reason) {
       referenceId: withdrawal.id,
       note: reason,
     });
+    return true;
   });
+  if (rejected) {
+    await notifyWithdrawalStatus({ ...withdrawal, status: 'REJECTED', adminNote: reason });
+  }
 }

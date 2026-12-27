@@ -2,6 +2,13 @@ import prisma from '../utils/prisma.js';
 import { parseAccessPolicyInput } from '../services/accessPolicy.js';
 import { kickAllActiveSessionsForLocation } from '../services/sessionLifecycle.js';
 import { queueAccessPolicyUpdate } from '../services/routerAccess.js';
+import {
+  applyFreeTrialToggle,
+  countPendingFreeTrialCommands,
+  freeTrialFieldsForOwner,
+  FREE_TRIAL_MINUTES,
+  FREE_TRIAL_RISK_VERSION,
+} from '../services/freeTrial.js';
 
 async function getActiveSessionCount(locationId) {
   const now = new Date();
@@ -30,11 +37,14 @@ export async function getLocations(req, res, next) {
         const onlineRouters = loc.routers.filter((r) => r.status === 'ONLINE').length;
         const activeSessions = await getActiveSessionCount(loc.id);
         const { routers, ...rest } = loc;
+        const freeTrialPendingCommands = await countPendingFreeTrialCommands(loc.id);
         return {
           ...rest,
           routerCount: loc._count.routers,
           onlineRouters,
           activeSessions,
+          freeTrialPendingCommands,
+          ...freeTrialFieldsForOwner(loc),
         };
       })
     );
@@ -111,6 +121,44 @@ export async function updateLocation(req, res, next) {
     }
 
     res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function setLocationFreeTrial(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { enabled, confirmed } = req.body;
+
+    if (enabled !== true && enabled !== false) {
+      return res.status(400).json({ error: 'enabled must be true or false' });
+    }
+
+    const location = await prisma.location.findFirst({
+      where: { id, ownerId: req.owner.id },
+    });
+
+    if (!location) {
+      return res.status(404).json({ error: 'Location not found' });
+    }
+
+    const result = await applyFreeTrialToggle(location, enabled, { confirmed });
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    const freeTrialPendingCommands = await countPendingFreeTrialCommands(id);
+
+    res.json({
+      ...freeTrialFieldsForOwner(result.location),
+      freeTrialEnabledAt: result.location.freeTrialEnabledAt,
+      commandsQueued: result.commandsQueued,
+      routersPending: result.routersPending,
+      freeTrialPendingCommands,
+      freeTrialMinutes: FREE_TRIAL_MINUTES,
+      freeTrialRiskVersion: FREE_TRIAL_RISK_VERSION,
+    });
   } catch (err) {
     next(err);
   }

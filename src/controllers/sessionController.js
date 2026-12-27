@@ -4,30 +4,11 @@ import { buildKickDisconnectMeta } from '../services/kickDisconnectMeta.js';
 import { settleHotspotVoucherLogins } from '../services/voucherFee.js';
 import { settleHotspotMomoLogins } from '../services/momoWifiLogin.js';
 
-function parseHotspotActiveBody(body) {
-  let raw = '';
-  if (typeof body === 'string') {
-    raw = body;
-  } else if (Buffer.isBuffer(body)) {
-    raw = body.toString('utf8');
-  } else if (body && typeof body === 'object') {
-    // Fallback if a proxy turned the body into key/value pairs
-    raw = Object.keys(body).join(';');
-  }
+import { parseHotspotActiveBody } from '../utils/hotspotActiveParse.js';
+import { ingestHotspotActiveUsage } from '../services/hotspotUsageIngest.js';
+import { usageFieldsForApi } from '../services/hotspotUsageIngest.js';
 
-  const entries = [];
-  for (const part of String(raw).split(/[;\n\r]+/)) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const comma = trimmed.indexOf(',');
-    if (comma <= 0) continue;
-    const username = trimmed.slice(0, comma).trim();
-    const mac = trimmed.slice(comma + 1).trim();
-    if (!username) continue;
-    entries.push({ username, mac: mac || null });
-  }
-  return entries;
-}
+export { parseHotspotActiveBody };
 
 export async function reportHotspotActive(req, res, next) {
   try {
@@ -43,6 +24,7 @@ export async function reportHotspotActive(req, res, next) {
     });
     await settleHotspotVoucherLogins(req.router, entries);
     await settleHotspotMomoLogins(req.router, entries);
+    await ingestHotspotActiveUsage(req.router.id, entries);
     res.json({ status: 'ok', count: entries.length });
   } catch (err) {
     next(err);
@@ -69,7 +51,7 @@ export async function getActiveSessions(req, res, next) {
             hotspotActiveAt: true,
           },
         },
-        package: { select: { name: true } },
+        package: { select: { name: true, type: true, dataCapMb: true } },
       },
       orderBy: { sessionEnd: 'asc' },
     });
@@ -100,10 +82,12 @@ export async function getActiveSessions(req, res, next) {
           location: s.location,
           router: { id: s.router.id, name: s.router.name },
           packageName: s.package.name,
+          packageType: s.package.type,
           paymentSource: s.voucherId ? 'Voucher' : 'Mobile Money',
           routerSeen: Boolean(match),
           routerMac: match?.mac || null,
           snapshotAgeSec,
+          ...usageFieldsForApi(s, s.package),
         };
       })
     );

@@ -75,3 +75,7 @@ services:
         value: "false"
       - key: NODE_SECRETS_ENCRYPTION_KEY
         sync: false
+      - key: EXPO_PUSH_ENABLED
+        sync: false
+      - key: EXPO_ACCESS_TOKEN
+        sync: false

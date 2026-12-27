@@ -3,6 +3,7 @@ import * as routerAccess from './routerAccess.js';
 import logger from '../utils/logger.js';
 import { retryStaleDispatchedCommands } from './routerCommandService.js';
 import { logMetric } from './walletLedger.js';
+import { notifyRouterOffline } from './ownerNotify.js';
 
 const TWO_MIN_MS = 2 * 60 * 1000;
 const FIVE_MIN_MS = 5 * 60 * 1000;
@@ -21,14 +22,31 @@ export async function runRouterHealthJob() {
     data: { status: 'DEGRADED' },
   });
 
-  const offline = await prisma.router.updateMany({
-    where: {
-      isActive: true,
-      status: { in: ['ONLINE', 'DEGRADED'] },
-      OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: fiveMinAgo } }],
+  const offlineWhere = {
+    isActive: true,
+    status: { in: ['ONLINE', 'DEGRADED'] },
+    OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: fiveMinAgo } }],
+  };
+  const staleRouters = await prisma.router.findMany({
+    where: offlineWhere,
+    select: {
+      id: true,
+      name: true,
+      lastSeenAt: true,
+      location: { select: { name: true, ownerId: true, owner: { select: { status: true } } } },
     },
-    data: { status: 'OFFLINE' },
   });
+  let offline = 0;
+  for (const router of staleRouters) {
+    const changed = await prisma.router.updateMany({
+      where: { ...offlineWhere, id: router.id, lastSeenAt: router.lastSeenAt },
+      data: { status: 'OFFLINE' },
+    });
+    offline += changed.count;
+    if (changed.count && router.location.owner.status === 'ACTIVE') {
+      await notifyRouterOffline(router.location.ownerId, router, router.location.name);
+    }
+  }
 
   const expiredSessions = await prisma.transaction.findMany({
     where: {
@@ -131,10 +149,10 @@ export async function runRouterHealthJob() {
 
   await retryStaleDispatchedCommands();
 
-  if (degraded.count || offline.count || expiredSessions.length || endedVouchers.length || endedMomo.length) {
+  if (degraded.count || offline || expiredSessions.length || endedVouchers.length || endedMomo.length) {
     logger.info('Router health job completed', {
       degraded: degraded.count,
-      offline: offline.count,
+      offline,
       expiredKicks: expiredSessions.length,
       endedVouchers: endedVouchers.length,
       endedMomo: endedMomo.length,

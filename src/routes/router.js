@@ -12,7 +12,11 @@ const router = Router();
 
 router.use(authenticateRouter);
 
-router.post('/heartbeat', routerHeartbeat);
+router.post(
+  '/heartbeat',
+  express.text({ type: '*/*', limit: '4kb' }),
+  routerHeartbeat
+);
 router.get('/commands', getRouterCommands);
 router.post('/commands/ack', ackRouterCommands);
 router.post(

@@ -25,6 +25,8 @@ import { getStorageMode, isR2Configured } from './services/objectStorage.js';
 import { assertProductionEnv } from './utils/env.js';
 import { reconcilePendingWithdrawals } from './services/reconcileWithdrawals.js';
 import { runSessionNotificationJob } from './services/sessionNotifications.js';
+import { runLowWalletNotificationJob } from './services/ownerNotify.js';
+import { isOwnerPushEnabled, runOwnerPushDeliveryJob } from './services/ownerExpoPush.js';
 
 assertProductionEnv();
 
@@ -63,11 +65,15 @@ function isCaptivePortalOrigin(origin) {
 const corsOrigin = (origin, callback) => {
   // Never callback(error) — that becomes a JSON 500 and breaks captive form POSTs.
   if (!origin) return callback(null, true);
-  if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin)) {
+  if (process.env.NODE_ENV !== 'production'
+    && (/^http:\/\/localhost:\d+$/.test(origin) || /^exp:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin))) {
     return callback(null, true);
   }
   const allowed = process.env.FRONTEND_URL || 'http://localhost:5173';
   if (origin === allowed) return callback(null, true);
+  if (process.env.MOBILE_APP_ORIGINS?.split(',').some((value) => value.trim() === origin)) {
+    return callback(null, true);
+  }
   if (isCaptivePortalOrigin(origin)) return callback(null, true);
   return callback(null, false);
 };
@@ -147,6 +153,24 @@ app.use((err, req, res, _next) => {
   });
 });
 
+function scheduleOwnerNotificationJob(job, intervalMs) {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await job();
+    } catch (err) {
+      // Avoid logging Prisma query arguments or network errors that could contain Expo tokens.
+      logger.warn('Owner notification job failed', { job: job.name, code: err.code });
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  setInterval(tick, intervalMs);
+}
+
 app.listen(PORT, () => {
   logger.info(`SpaiHub API running on port ${PORT}`);
   logger.info(`Logo storage: ${getStorageMode()}${isR2Configured() ? ` (bucket ${process.env.R2_BUCKET})` : ''}`);
@@ -168,4 +192,6 @@ app.listen(PORT, () => {
       logger.warn('Session notification job failed', { error: err.message });
     });
   }, 5 * 60 * 1000);
+  scheduleOwnerNotificationJob(runLowWalletNotificationJob, 5 * 60 * 1000);
+  if (isOwnerPushEnabled()) scheduleOwnerNotificationJob(runOwnerPushDeliveryJob, 30_000);
 });

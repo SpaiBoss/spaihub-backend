@@ -4,6 +4,7 @@ import * as routerAccess from '../services/routerAccess.js';
 import { completePaidSession } from '../services/session.js';
 import { findActiveSession, sessionResponse, syncSessionIdentity } from '../services/portalSession.js';
 import { buildMikrotikLoginHtml, buildMikrotikStatusHtml } from '../services/mikrotikScripts.js';
+import { FREE_TRIAL_MINUTES } from '../config/freeTrialConfig.js';
 import { isValidDeviceId, normalizeMac } from '../utils/deviceId.js';
 import { normalizeCameroonMobileLocal, toCampayPhone } from '../utils/phone.js';
 import {
@@ -169,11 +170,17 @@ export async function getPortal(req, res, next) {
         return publicPkg;
       });
 
+    const freeTrialEnabled =
+      Boolean(router.location.freeTrialEnabled) && router.status === 'ONLINE';
+
     res.json({
       locationName: router.location.name,
       routerStatus: router.status,
       packages,
       branding,
+      ...(freeTrialEnabled
+        ? { freeTrialEnabled: true, freeTrialMinutes: FREE_TRIAL_MINUTES }
+        : {}),
     });
   } catch (err) {
     next(err);

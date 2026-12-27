@@ -4,6 +4,7 @@ import {
   getLocations,
   createLocation,
   updateLocation,
+  setLocationFreeTrial,
 } from '../controllers/locationController.js';
 import {
   getRouters,
@@ -54,6 +55,16 @@ import { exportOwnerAccountingReport } from '../controllers/reportsController.js
 import { getMe, updateMe, changePassword, requestVoucherAccess } from '../controllers/ownerController.js';
 import { getActiveSessions, kickSession } from '../controllers/sessionController.js';
 import { createTotpSecurityHandlers } from '../controllers/totpSecurityController.js';
+import {
+  getNotificationPrefs,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  registerPushDevice,
+  unreadNotificationCount,
+  unregisterPushDevice,
+  updateNotificationPrefs,
+} from '../controllers/notificationController.js';
 import rateLimit from 'express-rate-limit';
 
 const totpLimiter = rateLimit({
@@ -86,9 +97,19 @@ router.post('/security/backup-codes/regenerate', totpLimiter, ownerTotp.regenera
 router.get('/sessions', getActiveSessions);
 router.post('/sessions/:transactionId/kick', kickSession);
 
+router.get('/notifications', listNotifications);
+router.get('/notifications/unread-count', unreadNotificationCount);
+router.post('/notifications/read-all', markAllNotificationsRead);
+router.get('/notifications/preferences', getNotificationPrefs);
+router.patch('/notifications/preferences', updateNotificationPrefs);
+router.post('/notifications/devices', registerPushDevice);
+router.delete('/notifications/devices', unregisterPushDevice);
+router.post('/notifications/:id/read', markNotificationRead);
+
 router.get('/locations', getLocations);
 router.post('/locations', createLocation);
 router.patch('/locations/:id', updateLocation);
+router.post('/locations/:id/free-trial', setLocationFreeTrial);
 
 router.get('/router-adapters', getRouterAdapterOptions);
 router.get('/locations/:locationId/routers', getRouters);

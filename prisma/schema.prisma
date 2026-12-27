@@ -55,6 +55,7 @@ enum RouterCommandType {
   UPDATE_ACCESS_POLICY
   REBIND_MAC
   SET_LIMITS
+  UPDATE_FREE_TRIAL
 }
 
 enum EnforcementMode {
@@ -128,6 +129,13 @@ enum ContributorWalletLedgerType {
   ADMIN_ADJUSTMENT
 }
 
+enum OwnerNotificationType {
+  PAYMENT_RECEIVED
+  WITHDRAWAL_STATUS
+  ROUTER_OFFLINE
+  LOW_WALLET
+}
+
 model Owner {
   id                 String      @id @default(uuid())
   name               String
@@ -164,6 +172,67 @@ model Owner {
   withdrawals         Withdrawal[]
   ledgerEntries       WalletLedgerEntry[]
   contributorAccruals ContributorAccrual[]
+  notifications       OwnerNotification[]
+  notificationPrefs   OwnerNotificationPrefs?
+  pushDevices         OwnerPushDevice[]
+}
+
+model OwnerNotification {
+  id          String                @id @default(uuid())
+  ownerId     String
+  type        OwnerNotificationType
+  title       String
+  body        String
+  referenceId String
+  meta        Json?
+  readAt      DateTime?
+  emailSentAt DateTime?
+  createdAt   DateTime              @default(now())
+
+  owner          Owner               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  pushDeliveries OwnerPushDelivery[]
+
+  @@unique([ownerId, type, referenceId])
+  @@index([ownerId, createdAt])
+  @@index([ownerId, readAt])
+}
+
+model OwnerNotificationPrefs {
+  ownerId               String  @id
+  emailPayment          Boolean @default(true)
+  emailWithdrawal       Boolean @default(true)
+  emailRouterOffline    Boolean @default(true)
+  emailLowWallet        Boolean @default(true)
+  inAppEnabled          Boolean @default(true)
+  lowWalletThresholdXaf Int     @default(5000)
+
+  owner Owner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+model OwnerPushDevice {
+  id      String @id @default(uuid())
+  ownerId String
+  token   String @unique
+
+  owner      Owner               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  deliveries OwnerPushDelivery[]
+
+  @@index([ownerId])
+}
+
+model OwnerPushDelivery {
+  notificationId String
+  deviceId       String
+  ticketId       String?
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime @default(now())
+
+  notification OwnerNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  device       OwnerPushDevice   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, deviceId])
+  @@index([deviceId])
+  @@index([nextAttemptAt])
 }
 
 model Location {
@@ -175,6 +244,10 @@ model Location {
   allowHotspotSharing     Boolean  @default(false)
   maxHotspotDevices       Int      @default(0)
   maxDevicesPerAccessCode Int      @default(0)
+  freeTrialEnabled        Boolean  @default(false)
+  freeTrialEnabledAt      DateTime?
+  freeTrialRiskAcceptedAt DateTime?
+  freeTrialRiskVersion    Int?
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 
@@ -206,6 +279,8 @@ model Router {
   isActive              Boolean        @default(true)
   hotspotActiveSnapshot Json?
   hotspotActiveAt       DateTime?
+  healthSnapshot        Json?
+  healthAt              DateTime?
 
   // Router adapter foundation. Existing rows keep working: they default to the MikroTik adapter
   // and the MikroTik capability profile.
@@ -277,6 +352,8 @@ model Transaction {
   adapterType      String            @default("mikrotik")
   enforcementMode  EnforcementMode   @default(ROUTER)
   routerSessionId  String?
+  usageBytesSeen   BigInt?
+  usageReportedAt  DateTime?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 

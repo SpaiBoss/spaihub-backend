@@ -12,7 +12,7 @@ import { buildCapabilitySet } from '../capabilities.js';
  * - liveLimitChange:  false. A new grant removes and recreates the user.
  * - antiTether:       none. Current scripts remove legacy anti-tether rules and never add them.
  *                     Anti-tether stays off on purpose (TTL=63 drops broke ordinary phones).
- * - interimAccounting: false. The router only reports who is online, with no byte counters.
+ * - interimAccounting: false. Byte display uses hotspot-active v2 polls on Transaction.usageBytesSeen (not RADIUS).
  */
 export const MIKROTIK_CAPABILITIES = buildCapabilitySet({
   timeLimit: true,

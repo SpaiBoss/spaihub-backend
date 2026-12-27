@@ -1,6 +1,12 @@
 import { escapeRouterOsString } from '../utils/hotspotCredentials.js';
 import { DEFAULT_CHR_CONFIG } from '../utils/chrConfig.js';
 import { buildMikrotikRateLimit } from '../utils/rateLimit.js';
+import {
+  FREE_TRIAL_DOWNLOAD_MB_PER_SEC,
+  FREE_TRIAL_MINUTES,
+  FREE_TRIAL_PROFILE_NAME,
+  FREE_TRIAL_UPLOAD_MB_PER_SEC,
+} from '../config/freeTrialConfig.js';
 
 const API_BASE = process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 4000}`;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -53,12 +59,39 @@ export function buildPreviewPortalUrl(routerToken) {
   return `${FRONTEND_URL.replace(/\/$/, '')}/portal/${routerToken}`;
 }
 
+export function buildFreeTrialRouterOsLines(enabled) {
+  const profile = escapeRouterOsString(FREE_TRIAL_PROFILE_NAME);
+  const trialUptime = formatMikrotikTimeout(FREE_TRIAL_MINUTES);
+  const rateLimit = buildMikrotikRateLimit(
+    FREE_TRIAL_UPLOAD_MB_PER_SEC,
+    FREE_TRIAL_DOWNLOAD_MB_PER_SEC
+  );
+  if (!enabled) {
+    return [
+      '# SpaiHub free trial — disabled',
+      '/ip hotspot set [find] trial-uptime=0s',
+      `/ip hotspot user profile remove [find name="${profile}"]`,
+    ].join('\n');
+  }
+  return [
+    '# SpaiHub free trial — enabled',
+    `/ip hotspot user profile remove [find name="${profile}"]`,
+    `/ip hotspot user profile add name="${profile}" shared-users=1 rate-limit="${rateLimit}" comment=spaihub`,
+    `/ip hotspot set [find] trial-uptime=${trialUptime} trial-user-profile="${profile}"`,
+  ].join('\n');
+}
+
 export function commandToRouterOs(cmd) {
   if (cmd.type === 'UPDATE_ACCESS_POLICY') {
     return [
       `# SpaiHub UPDATE_ACCESS_POLICY ${cmd.id}`,
       buildRemoveAntiTetheringLines(),
     ].join('\n');
+  }
+
+  if (cmd.type === 'UPDATE_FREE_TRIAL') {
+    const enabled = cmd.payload?.enabled === true;
+    return [`# SpaiHub UPDATE_FREE_TRIAL ${cmd.id}`, buildFreeTrialRouterOsLines(enabled)].join('\n');
   }
 
   const username = cmd.payload?.username;
@@ -196,8 +229,15 @@ export function buildConnectionScript(routerToken) {
 /system script add name=spaihub-heartbeat policy=${SPAIHUB_SCHEDULER_SCRIPT_POLICY} source={
 :local token "${routerToken}"
 :local api "${API_BASE}/api/router/heartbeat"
-:local hdr ("X-Router-Token: " . $token)
-/tool fetch url=$api http-method=post http-header-field=$hdr mode=${mode} keep-result=no
+:local hdr ("X-Router-Token: " . $token . ",Content-Type: text/plain")
+:local cpu [/system resource get cpu-load]
+:local totalMem [/system resource get total-memory]
+:local freeMem [/system resource get free-memory]
+:local memPct 0
+:if ($totalMem > 0) do={ :set memPct (($freeMem * 100) / $totalMem) }
+:local up [/system resource get uptime]
+:local body ("cpu=" . $cpu . ",memPct=" . $memPct . ",uptime=" . $up)
+/tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=${mode} keep-result=no
 }
 
 /system script add name=spaihub-commands policy=${SPAIHUB_SCHEDULER_SCRIPT_POLICY} source={
@@ -223,7 +263,10 @@ export function buildConnectionScript(routerToken) {
 :foreach i in=[/ip hotspot active find] do={
 :local u [/ip hotspot active get $i user]
 :local m [/ip hotspot active get $i mac-address]
-:set body ($body . $u . "," . $m . ";")
+:local bi [/ip hotspot active get $i bytes-in]
+:local bo [/ip hotspot active get $i bytes-out]
+:local up [/ip hotspot active get $i uptime]
+:set body ($body . $u . "," . $m . "," . $bi . "," . $bo . "," . $up . ";")
 }
 /tool fetch url=$api http-method=post http-header-field=$hdr http-data=$body mode=${mode} keep-result=no
 }
@@ -594,7 +637,7 @@ ${buildBackupAndPreflight({ autoExport: true })}
 }`;
 }
 
-function buildSpaiHubHotspotOverlayScript(routerToken, chrConfig = null) {
+function buildSpaiHubHotspotOverlayScript(routerToken, chrConfig = null, location = {}) {
   const frontendHost = new URL(FRONTEND_URL).host;
   const apiHost = new URL(API_BASE).host;
   const loginHtmlUrl = buildMikrotikLoginHtmlUrl(routerToken);
@@ -613,6 +656,8 @@ function buildSpaiHubHotspotOverlayScript(routerToken, chrConfig = null) {
 
 ${buildProfileSetupLines()}
 
+${buildFreeTrialRouterOsLines(Boolean(location.freeTrialEnabled))}
+
 ${buildRemoveAntiTetheringLines()}
 
 ${buildHotspotConflictFixes()}
@@ -621,25 +666,26 @@ ${buildFetchCaptivePagesWithVerify(routerToken, loginHtmlUrl, statusHtmlUrl, mod
 }
 
 /** CHR Script 1 — overlay only (bridge/DHCP/hotspot come from chr bootstrap). */
-export function buildChrHotspotSetupScript(routerToken, chrConfig = DEFAULT_CHR_CONFIG) {
+export function buildChrHotspotSetupScript(routerToken, chrConfig = DEFAULT_CHR_CONFIG, location = {}) {
   return [
     '# SpaiHub hotspot setup — MikroTik CHR (after bootstrap)',
     '# Uses the hotspot on your bridge from the bootstrap step — no 10.10.10 guest LAN on ether2.',
     buildBackupAndPreflight({ autoExport: true }),
-    buildSpaiHubHotspotOverlayScript(routerToken, chrConfig),
+    buildSpaiHubHotspotOverlayScript(routerToken, chrConfig, location),
   ].join('\n\n');
 }
 
 /** Physical advanced: keep hotspot when present; auto-creates guest 10.10.10.0/24 if none. */
 export function buildHotspotSetupScript(routerToken, location = {}, chrConfig = null, physical = {}) {
   if (chrConfig) {
-    return buildChrHotspotSetupScript(routerToken, chrConfig);
+    return buildChrHotspotSetupScript(routerToken, chrConfig, location);
   }
   return buildPhysicalScript1(routerToken, {
     lanInterface: physical.lanInterface || 'ether2',
     wanInterface: physical.wanInterface || 'ether1',
     dedicatedWipe: false,
     chrConfig: null,
+    location,
   });
 }
 
@@ -696,7 +742,7 @@ ${hotspotBlock}
 /ip firewall nat add chain=srcnat out-interface=$wanIf action=masquerade comment=spaihub-guest-nat`;
 }
 
-function buildPhysicalScript1(routerToken, { lanInterface, wanInterface, dedicatedWipe, chrConfig }) {
+function buildPhysicalScript1(routerToken, { lanInterface, wanInterface, dedicatedWipe, chrConfig, location = {} }) {
   const parts = [
     dedicatedWipe
       ? `# SpaiHub hotspot setup — dedicated router (recommended)\n# WAN stays; guest LAN is rebuilt for hotspot.`
@@ -713,16 +759,17 @@ function buildPhysicalScript1(routerToken, { lanInterface, wanInterface, dedicat
       recreateHotspot: dedicatedWipe,
     })
   );
-  parts.push(buildSpaiHubHotspotOverlayScript(routerToken, chrConfig));
+  parts.push(buildSpaiHubHotspotOverlayScript(routerToken, chrConfig, location));
   return parts.join('\n\n');
 }
 
-export function buildHotspotSetupScriptCreate(routerToken, { lanInterface, wanInterface, chrConfig } = {}) {
+export function buildHotspotSetupScriptCreate(routerToken, { lanInterface, wanInterface, chrConfig, location = {} } = {}) {
   return buildPhysicalScript1(routerToken, {
     lanInterface: lanInterface || 'ether2',
     wanInterface: wanInterface || 'ether1',
     dedicatedWipe: true,
     chrConfig,
+    location,
   });
 }
 
@@ -765,6 +812,7 @@ export function buildRouterSetup(routerToken, location = {}, options = {}) {
     lanInterface: physical.lanInterface,
     wanInterface: physical.wanInterface,
     chrConfig: effectiveChrConfig,
+    location,
   });
 
   const hotspotSetupScript =

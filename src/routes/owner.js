@@ -52,6 +52,7 @@ import {
   removeBrandingLogo,
 } from '../controllers/brandingController.js';
 import {
+  getPortalPromosOverview,
   getLocationPortalPromos,
   patchLocationPortalPromos,
   postLocationPortalPromosSubscribe,
@@ -161,6 +162,7 @@ router.patch('/branding', updateBranding);
 router.post('/branding/logo', uploadBrandingLogo);
 router.delete('/branding/logo', removeBrandingLogo);
 
+router.get('/portal-promos/overview', getPortalPromosOverview);
 router.get('/locations/:locationId/portal-promos', getLocationPortalPromos);
 router.patch('/locations/:locationId/portal-promos', patchLocationPortalPromos);
 router.post('/locations/:locationId/portal-promos/subscribe', postLocationPortalPromosSubscribe);

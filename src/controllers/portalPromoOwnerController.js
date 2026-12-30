@@ -137,6 +137,38 @@ export async function postLocationPortalPromosCancel(req, res, next) {
   }
 }
 
+export async function getPortalPromosOverview(req, res, next) {
+  try {
+    if (!isPortalPromosEnabled()) {
+      return res.json({ enabled: false });
+    }
+    const settings = await ensurePlatformSettings();
+    const locations = await prisma.location.findMany({
+      where: { ownerId: req.owner.id },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        portalPromoSubscription: { select: { status: true, nextRenewalAt: true } },
+      },
+    });
+    const priceXaf = subscriptionPriceXaf(null, settings);
+    res.json({
+      enabled: true,
+      priceXaf,
+      portalPromosAllowed: req.owner.portalPromosAllowed !== false,
+      locations: locations.map((loc) => ({
+        id: loc.id,
+        name: loc.name,
+        subscriptionStatus: loc.portalPromoSubscription?.status || 'CANCELLED',
+        nextRenewalAt: loc.portalPromoSubscription?.nextRenewalAt || null,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function postLocationPortalPromoImage(req, res, next) {
   try {
     const { locationId } = req.params;

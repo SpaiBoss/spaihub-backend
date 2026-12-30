@@ -103,6 +103,41 @@ enum WalletLedgerType {
   CONTRIBUTOR_PAYOUT_DEBIT
   CONTRIBUTOR_PAYOUT_REFUND
   VOUCHER_PLATFORM_FEE
+  PORTAL_PROMO_RENEWAL
+  PORTAL_PROMO_REFUND
+}
+
+enum PortalPromoSubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  COMP
+}
+
+enum PortalPromoBillingMode {
+  WALLET
+  COMP
+}
+
+enum PortalPromoCtaType {
+  WHATSAPP
+  URL
+}
+
+enum AccessClass {
+  INTERNET_ONLY
+  MEDIA_ONLY
+  COMBO
+}
+
+enum LocationAccessEngineeringStatus {
+  PENDING
+  ACTIVE
+}
+
+enum PortalPromoEventType {
+  IMPRESSION
+  CLICK
 }
 
 enum ContributorLinkStatus {
@@ -134,6 +169,8 @@ enum OwnerNotificationType {
   WITHDRAWAL_STATUS
   ROUTER_OFFLINE
   LOW_WALLET
+  PORTAL_PROMO_PAUSED
+  PORTAL_PROMO_ACTIVE
 }
 
 model Owner {
@@ -155,6 +192,7 @@ model Owner {
   portalShowUploadSpeed Boolean   @default(false)
   portalSupportWhatsApp String?
   vouchersEnabled     Boolean     @default(false)
+  portalPromosAllowed Boolean     @default(true)
   voucherAccessRequestedAt DateTime?
   preferredLocale     String      @default("en")
   platformFeePercent  Int?
@@ -256,7 +294,11 @@ model Location {
   packages          Package[]
   transactions      Transaction[]
   vouchers          Voucher[]
-  contributorLinks  ContributorLink[]
+  contributorLinks            ContributorLink[]
+  portalPromoSubscription     LocationPortalPromoSubscription?
+  ownerPromoSlides            LocationOwnerPromoSlide[]
+  accessEngineering           LocationAccessEngineering?
+  portalPromoEvents           PortalPromoEvent[]
 }
 
 model Router {
@@ -316,6 +358,7 @@ model Package {
   dataCapMb           Int?
   uploadSpeedMbPerSec Int         @default(1)
   maxSharedDevices    Int         @default(1)
+  accessClass         AccessClass @default(INTERNET_ONLY)
   isActive            Boolean     @default(true)
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
@@ -323,6 +366,106 @@ model Package {
   location     Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   vouchers     Voucher[]
+}
+
+model PortalPromoPlatformSettings {
+  id                Int      @id @default(1)
+  defaultPriceXaf   Int      @default(2000)
+  maxOwnerSlides    Int      @default(3)
+  globalKillSwitch  Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+}
+
+model PortalPromoPlatformItem {
+  id          String            @id @default(uuid())
+  sortOrder   Int               @default(0)
+  title       String
+  subtitle    String?
+  imageKey    String?
+  ctaType     PortalPromoCtaType
+  ctaValue    String
+  ctaMessage  String?
+  isActive    Boolean           @default(true)
+  activeFrom  DateTime?
+  activeTo    DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model LocationPortalPromoSubscription {
+  locationId       String                        @id
+  status           PortalPromoSubscriptionStatus @default(CANCELLED)
+  billingMode      PortalPromoBillingMode        @default(WALLET)
+  priceOverrideXaf Int?
+  nextRenewalAt    DateTime?
+  pastDueSince     DateTime?
+  retryCount       Int                           @default(0)
+  currentPeriodStart DateTime?
+  createdAt        DateTime                      @default(now())
+  updatedAt        DateTime                      @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+}
+
+model LocationOwnerPromoSlide {
+  id         String             @id @default(uuid())
+  locationId String
+  sortOrder  Int                @default(0)
+  title      String
+  subtitle   String?
+  imageKey   String?
+  ctaType    PortalPromoCtaType
+  ctaValue   String
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, sortOrder])
+}
+
+model LocationAccessEngineering {
+  locationId           String                          @id
+  status               LocationAccessEngineeringStatus @default(PENDING)
+  enabledAccessClasses AccessClass[]                   @default([])
+  mediaEndpointUrl     String?
+  mediaDisplayName     String?
+  compoundFtaEnabled   Boolean                         @default(false)
+  ftaPlaylistVersionId String?
+  technicianNotes      String?
+  completedAt          DateTime?
+  updatedAt            DateTime                        @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+}
+
+model FtaPlaylistVersion {
+  id            String    @id @default(uuid())
+  regionCode    String
+  versionLabel  String
+  manifestKey   String
+  guestGuideUrl String?
+  publishedAt   DateTime  @default(now())
+  deprecatedAt  DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model PortalPromoEvent {
+  id             String               @id @default(uuid())
+  locationId     String
+  eventType      PortalPromoEventType
+  slot           String
+  ownerSlideId   String?
+  platformItemId String?
+  routerTokenHash String?
+  dayBucket      String
+  createdAt      DateTime             @default(now())
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, dayBucket])
+  @@index([platformItemId, dayBucket])
+  @@index([ownerSlideId, dayBucket])
 }
 
 model Transaction {

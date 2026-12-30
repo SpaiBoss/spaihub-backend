@@ -54,8 +54,12 @@ function getS3Client() {
   return s3Client;
 }
 
-function contentTypeForExt(ext) {
+export function contentTypeForExt(ext) {
   return CONTENT_TYPES[ext.toLowerCase()] || 'application/octet-stream';
+}
+
+export function getS3ClientForStorage() {
+  return getS3Client();
 }
 
 function logoObjectKey(ownerId, ext) {

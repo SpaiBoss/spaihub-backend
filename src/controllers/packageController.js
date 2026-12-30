@@ -5,6 +5,7 @@ import {
   getLocationPackageGating,
   PackageGatingError,
 } from '../services/packageGating.js';
+import { resolvePackageAccessClass } from '../services/accessClassPolicy.js';
 
 async function verifyLocationOwnership(locationId, ownerId) {
   return prisma.location.findFirst({ where: { id: locationId, ownerId } });
@@ -85,7 +86,16 @@ export async function getPackageGating(req, res, next) {
 export async function createPackage(req, res, next) {
   try {
     const { locationId } = req.params;
-    const { name, type = 'TIME_BASED', durationMinutes, priceXaf, dataCapMb, uploadSpeedMbPerSec = 1, maxSharedDevices = 1 } = req.body;
+    const {
+      name,
+      type = 'TIME_BASED',
+      durationMinutes,
+      priceXaf,
+      dataCapMb,
+      uploadSpeedMbPerSec = 1,
+      maxSharedDevices = 1,
+      accessClass,
+    } = req.body;
 
     const location = await verifyLocationOwnership(locationId, req.owner.id);
     if (!location) {
@@ -123,6 +133,13 @@ export async function createPackage(req, res, next) {
       throw err;
     }
 
+    let resolvedAccessClass = 'INTERNET_ONLY';
+    try {
+      resolvedAccessClass = await resolvePackageAccessClass(locationId, accessClass);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
     const pkg = await prisma.package.create({
       data: {
         locationId,
@@ -133,6 +150,7 @@ export async function createPackage(req, res, next) {
         dataCapMb: parsed.dataCapMb,
         uploadSpeedMbPerSec: parsed.uploadSpeedMbPerSec,
         maxSharedDevices: parsed.maxSharedDevices,
+        accessClass: resolvedAccessClass,
       },
     });
 
@@ -145,7 +163,7 @@ export async function createPackage(req, res, next) {
 export async function updatePackage(req, res, next) {
   try {
     const { locationId, packageId } = req.params;
-    const { name, type, durationMinutes, priceXaf, dataCapMb, uploadSpeedMbPerSec, maxSharedDevices } = req.body;
+    const { name, type, durationMinutes, priceXaf, dataCapMb, uploadSpeedMbPerSec, maxSharedDevices, accessClass } = req.body;
 
     const location = await verifyLocationOwnership(locationId, req.owner.id);
     if (!location) {
@@ -203,6 +221,15 @@ export async function updatePackage(req, res, next) {
       throw err;
     }
 
+    let nextAccessClass = existing.accessClass;
+    if (accessClass !== undefined) {
+      try {
+        nextAccessClass = await resolvePackageAccessClass(locationId, accessClass);
+      } catch (err) {
+        return res.status(400).json({ error: err.message });
+      }
+    }
+
     const updated = await prisma.package.update({
       where: { id: packageId },
       data: {
@@ -213,6 +240,7 @@ export async function updatePackage(req, res, next) {
         dataCapMb: nextDataCap,
         uploadSpeedMbPerSec: nextUploadSpeed,
         maxSharedDevices: nextSharedDevices,
+        accessClass: nextAccessClass,
       },
     });
 

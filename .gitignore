@@ -4,3 +4,6 @@ uploads/*
 !uploads/.gitkeep
 *.log
 .DS_Store
+tmp/
+*.nobom.bak
+prisma/schema.prisma.wip

@@ -51,6 +51,14 @@ import {
   uploadBrandingLogo,
   removeBrandingLogo,
 } from '../controllers/brandingController.js';
+import {
+  getLocationPortalPromos,
+  patchLocationPortalPromos,
+  postLocationPortalPromosSubscribe,
+  postLocationPortalPromosCancel,
+  postLocationPortalPromoImage,
+} from '../controllers/portalPromoOwnerController.js';
+import { getOwnerPortalPromoAnalytics } from '../controllers/portalPromoEventController.js';
 import { exportOwnerAccountingReport } from '../controllers/reportsController.js';
 import { getMe, updateMe, changePassword, requestVoucherAccess } from '../controllers/ownerController.js';
 import { getActiveSessions, kickSession } from '../controllers/sessionController.js';
@@ -152,5 +160,12 @@ router.get('/branding', getBranding);
 router.patch('/branding', updateBranding);
 router.post('/branding/logo', uploadBrandingLogo);
 router.delete('/branding/logo', removeBrandingLogo);
+
+router.get('/locations/:locationId/portal-promos', getLocationPortalPromos);
+router.patch('/locations/:locationId/portal-promos', patchLocationPortalPromos);
+router.post('/locations/:locationId/portal-promos/subscribe', postLocationPortalPromosSubscribe);
+router.post('/locations/:locationId/portal-promos/cancel', postLocationPortalPromosCancel);
+router.post('/locations/:locationId/portal-promos/image', postLocationPortalPromoImage);
+router.get('/locations/:locationId/portal-promos/analytics', getOwnerPortalPromoAnalytics);
 
 export default router;

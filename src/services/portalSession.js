@@ -5,6 +5,7 @@ import { normalizeCameroonMobileLocal } from '../utils/phone.js';
 import * as routerAccess from './routerAccess.js';
 import logger from '../utils/logger.js';
 import { usageFieldsForApi } from './hotspotUsageIngest.js';
+import { isAccessClassesEnabled } from '../utils/portalPromoFlags.js';
 
 const sessionSelect = {
   id: true,
@@ -28,6 +29,7 @@ const sessionSelect = {
       dataCapMb: true,
       durationMinutes: true,
       maxSharedDevices: true,
+      accessClass: true,
     },
   },
 };
@@ -132,10 +134,11 @@ export async function syncSessionIdentity(session, { deviceId, mac } = {}) {
   return updated;
 }
 
-export function sessionResponse(session) {
+export function sessionResponse(session, engineering = null) {
   const access = resolvePackageAccessLimits(session.package);
+  const accessClass = session.package?.accessClass || 'INTERNET_ONLY';
 
-  return {
+  const out = {
     active: true,
     sessionEnd: session.sessionEnd,
     packageName: session.package.name,
@@ -149,4 +152,17 @@ export function sessionResponse(session) {
     ...usageFieldsForApi(session, session.package),
     usageMeterNote: 'approximate',
   };
+
+  if (isAccessClassesEnabled()) {
+    out.accessClass = accessClass;
+    if (
+      engineering?.status === 'ACTIVE'
+      && (accessClass === 'MEDIA_ONLY' || accessClass === 'COMBO')
+    ) {
+      out.mediaEndpointUrl = engineering.mediaEndpointUrl || null;
+      out.mediaDisplayName = engineering.mediaDisplayName || null;
+    }
+  }
+
+  return out;
 }

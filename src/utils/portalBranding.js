@@ -38,6 +38,17 @@ export function resolveStoredLogoUrl(stored, req) {
   if (trimmed.startsWith('logos/')) {
     return `${apiBase}/media/${trimmed}`;
   }
+  if (trimmed.startsWith('promos/platform/')) {
+    const filename = trimmed.split('/').pop();
+    return `${apiBase}/media/promos/platform/${filename}`;
+  }
+  if (trimmed.startsWith('promos/')) {
+    const parts = trimmed.split('/');
+    const filename = parts[parts.length - 1];
+    if (parts.length >= 4) {
+      return `${apiBase}/media/${parts.slice(0, -1).join('/')}/${filename}`;
+    }
+  }
 
   return trimmed;
 }
@@ -118,6 +129,7 @@ export function brandingSelectFields() {
     showPlatformCredit: true,
     portalShowUploadSpeed: true,
     portalSupportWhatsApp: true,
+    portalPromosAllowed: true,
   };
 }
 

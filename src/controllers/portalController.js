@@ -69,7 +69,13 @@ async function loadPortalRouter(routerToken, { includePackages = false } = {}) {
     include: {
       location: {
         include: {
-          owner: { select: { status: true, platformFeePercent: true, ...brandingSelectFields() } },
+          owner: {
+            select: {
+              status: true,
+              platformFeePercent: true,
+              ...brandingSelectFields(),
+            },
+          },
           ...(includePackages
             ? { packages: { where: { isActive: true }, orderBy: { priceXaf: 'asc' } } }
             : {}),
@@ -173,7 +179,7 @@ export async function getPortal(req, res, next) {
     const freeTrialEnabled =
       Boolean(router.location.freeTrialEnabled) && router.status === 'ONLINE';
 
-    res.json({
+    const payload = {
       locationName: router.location.name,
       routerStatus: router.status,
       packages,
@@ -181,7 +187,17 @@ export async function getPortal(req, res, next) {
       ...(freeTrialEnabled
         ? { freeTrialEnabled: true, freeTrialMinutes: FREE_TRIAL_MINUTES }
         : {}),
+    };
+
+    const { resolvePortalPromos } = await import('../services/portalPromoService.js');
+    const promos = await resolvePortalPromos({
+      locationId: router.locationId,
+      owner: router.location.owner,
+      req,
     });
+    if (promos) payload.promos = promos;
+
+    res.json(payload);
   } catch (err) {
     next(err);
   }
@@ -257,7 +273,11 @@ export async function checkSession(req, res, next) {
       mac: normalizedMac,
     });
 
-    res.json(sessionResponse(synced));
+    const engineering = await prisma.locationAccessEngineering.findUnique({
+      where: { locationId: router.locationId },
+    });
+
+    res.json(sessionResponse(synced, engineering));
   } catch (err) {
     next(err);
   }

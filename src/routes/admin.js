@@ -48,6 +48,23 @@ import {
   adminCreateOwnerAppRelease,
   adminListOwnerAppReleases,
 } from '../controllers/ownerAppReleaseController.js';
+import {
+  adminGetPortalPromoSettings,
+  adminPatchPortalPromoSettings,
+  adminListPlatformPromoItems,
+  adminUpsertPlatformPromoItem,
+  adminPatchPlatformPromoItem,
+  adminDeletePlatformPromoItem,
+  adminPostPlatformPromoImage,
+  adminListPortalPromoSubscriptions,
+  adminGetLocationPortalPromos,
+  adminPatchLocationPortalPromos,
+  adminPatchLocationAccessEngineering,
+  adminListFtaPlaylists,
+  adminUpsertFtaPlaylist,
+  adminPatchFtaPlaylist,
+  adminPortalPromoAnalytics,
+} from '../controllers/adminPortalPromoController.js';
 import rateLimit from 'express-rate-limit';
 
 const totpLimiter = rateLimit({
@@ -115,5 +132,21 @@ router.post('/contributor-withdrawals/:id/process', processContributorWithdrawal
 router.get('/owner-app/releases', adminListOwnerAppReleases);
 router.post('/owner-app/releases', adminCreateOwnerAppRelease);
 router.patch('/owner-app/releases/:id/activate', adminActivateOwnerAppRelease);
+
+router.get('/portal-promos/settings', adminGetPortalPromoSettings);
+router.patch('/portal-promos/settings', adminPatchPortalPromoSettings);
+router.get('/portal-promos/catalog', adminListPlatformPromoItems);
+router.post('/portal-promos/catalog', adminUpsertPlatformPromoItem);
+router.patch('/portal-promos/catalog/:id', adminPatchPlatformPromoItem);
+router.delete('/portal-promos/catalog/:id', adminDeletePlatformPromoItem);
+router.post('/portal-promos/catalog/image', adminPostPlatformPromoImage);
+router.get('/portal-promos/subscriptions', adminListPortalPromoSubscriptions);
+router.get('/portal-promos/analytics', adminPortalPromoAnalytics);
+router.get('/managed-locations/:id/portal-promos', adminGetLocationPortalPromos);
+router.patch('/managed-locations/:id/portal-promos', adminPatchLocationPortalPromos);
+router.patch('/managed-locations/:id/access-engineering', adminPatchLocationAccessEngineering);
+router.get('/fta-playlists', adminListFtaPlaylists);
+router.post('/fta-playlists', adminUpsertFtaPlaylist);
+router.patch('/fta-playlists/:id', adminPatchFtaPlaylist);
 
 export default router;

@@ -14,6 +14,7 @@ import {
   redeemConnect,
   loginWifiCredentials,
 } from '../controllers/portalController.js';
+import { postPortalPromoEvent } from '../controllers/portalPromoEventController.js';
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.post('/:routerToken/pay', initiatePayment);
 router.post('/:routerToken/redeem', redeemVoucher);
 router.post('/:routerToken/wifi-login', loginWifiCredentials);
 router.post('/:routerToken/redeem-connect', redeemConnect);
+router.post('/:routerToken/promo-event', postPortalPromoEvent);
 
 export default router;

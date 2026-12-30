@@ -18,7 +18,8 @@ import publicRoutes from './routes/public.js';
 import { contributorAuthRoutes, contributorApiRoutes } from './routes/contributor.js';
 import { campayWebhook } from './controllers/portalController.js';
 import { openwaWebhook } from './controllers/openwaWebhookController.js';
-import { serveOwnerLogo } from './controllers/mediaController.js';
+import { serveOwnerLogo, servePromoMedia, servePlatformPromoMedia } from './controllers/mediaController.js';
+import { runPortalPromoRenewalJob } from './services/portalPromoRenewal.js';
 import logger from './utils/logger.js';
 import { runRouterHealthJob } from './services/routerHealth.js';
 import { getStorageMode, isR2Configured } from './services/objectStorage.js';
@@ -114,6 +115,8 @@ const portalPayLimiter = rateLimit({
 app.use('/uploads', express.static(uploadsDir));
 
 app.get('/media/logos/:filename', serveOwnerLogo);
+app.get('/media/promos/platform/:filename', servePlatformPromoMedia);
+app.get('/media/promos/:scope/:id/:filename', servePromoMedia);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -194,4 +197,5 @@ app.listen(PORT, () => {
   }, 5 * 60 * 1000);
   scheduleOwnerNotificationJob(runLowWalletNotificationJob, 5 * 60 * 1000);
   if (isOwnerPushEnabled()) scheduleOwnerNotificationJob(runOwnerPushDeliveryJob, 30_000);
+  scheduleOwnerNotificationJob(runPortalPromoRenewalJob, 6 * 60 * 60 * 1000);
 });

@@ -13,6 +13,7 @@
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
+    "db:seed-portal-promos": "node scripts/seedPortalPromoCatalog.js --force",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:campay": "node scripts/testCampay.mjs"

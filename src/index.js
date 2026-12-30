@@ -20,6 +20,7 @@ import { campayWebhook } from './controllers/portalController.js';
 import { openwaWebhook } from './controllers/openwaWebhookController.js';
 import { serveOwnerLogo, servePromoMedia, servePlatformPromoMedia } from './controllers/mediaController.js';
 import { runPortalPromoRenewalJob } from './services/portalPromoRenewal.js';
+import { seedDefaultPlatformPromoCatalogOnBoot } from './services/portalPromoCatalogSeed.js';
 import logger from './utils/logger.js';
 import { runRouterHealthJob } from './services/routerHealth.js';
 import { getStorageMode, isR2Configured } from './services/objectStorage.js';
@@ -175,6 +176,7 @@ function scheduleOwnerNotificationJob(job, intervalMs) {
 }
 
 app.listen(PORT, () => {
+  seedDefaultPlatformPromoCatalogOnBoot();
   logger.info(`SpaiHub API running on port ${PORT}`);
   logger.info(`Logo storage: ${getStorageMode()}${isR2Configured() ? ` (bucket ${process.env.R2_BUCKET})` : ''}`);
   runRouterHealthJob().catch((err) => {

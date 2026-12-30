@@ -945,7 +945,7 @@ export async function processCampayStatus(reference, status) {
 
     if (completed?.status === 'SUCCESS') {
       notifyPaymentConfirmed(completed).catch(() => {});
-      await notifyPaymentReceived(completed, { locationName: transaction.location?.name });
+      notifyPaymentReceived(completed, { locationName: transaction.location?.name }).catch(() => {});
     }
 
     return completed;

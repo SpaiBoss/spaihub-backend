@@ -21,23 +21,23 @@ export function getDefaultPlatformPromoCatalog(whatsappNumber = '237673015082') 
     {
       id: 'a1000001-0001-4001-8001-000000000002',
       sortOrder: 1,
-      title: 'Media lounge on your NAS',
+      title: 'Netflix-style movies on your Wi‑Fi',
       subtitle:
-        'Jellyfin on your hardware — guests reach it safely over Wi‑Fi via MikroTik, not exposed on the open internet.',
+        'Films & series on your hotspot — like Netflix, but on your shop Wi‑Fi. We set up a media server (Jellyfin) so many phones can watch without each one paying data.',
       ctaType: 'WHATSAPP',
       ctaValue,
-      ctaMessage: 'Hello SpaiHub — I want a NAS media lounge for my hotspot.',
+      ctaMessage: 'Hello SpaiHub — I want movies & series on my hotspot Wi‑Fi.',
       isActive: true,
     },
     {
       id: 'a1000001-0001-4001-8001-000000000003',
       sortOrder: 2,
-      title: 'Legal free-TV for compounds',
+      title: 'Free-to-air sport & news',
       subtitle:
-        'Free-to-air channels for estates, hostels, and shared housing — site survey and install by a technician.',
+        'AFCON, qualifiers, CRTV Sport & local champs live — plus free news on dish TV. Great for hostels, salons & compounds; students catch the match on your screen.',
       ctaType: 'WHATSAPP',
       ctaValue,
-      ctaMessage: 'Hello SpaiHub — I need compound FTA TV advice.',
+      ctaMessage: 'Hello SpaiHub — I want free-to-air TV with sport at my place.',
       isActive: true,
     },
   ];

@@ -7,6 +7,10 @@ import {
 import { uploadPromoImage } from '../services/promoObjectStorage.js';
 import { resolvePromoImageUrl } from '../services/portalPromoService.js';
 import { isAccessClassesEnabled } from '../utils/portalPromoFlags.js';
+import {
+  findLatestPortalPromoRenewalReference,
+  refundPortalPromoCharge,
+} from '../services/portalPromoRefund.js';
 
 const DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i;
 
@@ -263,6 +267,32 @@ export async function adminListFtaPlaylists(req, res, next) {
 export async function adminPatchPlatformPromoItem(req, res, next) {
   req.body = { ...req.body, id: req.params.id };
   return adminUpsertPlatformPromoItem(req, res, next);
+}
+
+/** Refund latest or specified portal promo wallet charge for an owner/location. */
+export async function adminRefundPortalPromoCharge(req, res, next) {
+  try {
+    const { ownerId, locationId, referenceId, note, clawBackPlatformRevenue } = req.body || {};
+    if (!ownerId || !locationId) {
+      return res.status(400).json({ error: 'ownerId and locationId required' });
+    }
+    const ref =
+      referenceId?.trim() ||
+      (await findLatestPortalPromoRenewalReference(ownerId, locationId));
+    if (!ref) return res.status(404).json({ error: 'No portal promo charge found' });
+
+    const result = await refundPortalPromoCharge({
+      ownerId,
+      locationId,
+      referenceId: ref,
+      note: note || 'Admin refund — portal promos',
+      clawBackPlatformRevenue: clawBackPlatformRevenue !== false,
+    });
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function adminPatchFtaPlaylist(req, res, next) {

@@ -105,6 +105,7 @@ enum WalletLedgerType {
   VOUCHER_PLATFORM_FEE
   PORTAL_PROMO_RENEWAL
   PORTAL_PROMO_REFUND
+  PORTAL_PROMO_REVENUE
 }
 
 enum PortalPromoSubscriptionStatus {

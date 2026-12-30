@@ -8,6 +8,7 @@ import {
   shouldRetryPastDue,
   subscriptionPriceXaf,
 } from './portalPromoService.js';
+import { creditPlatformPromoRevenue } from './platformPromoRevenue.js';
 
 async function chargeLocationRenewal(tx, { location, owner, subscription, settings, periodStart, note }) {
   if (subscription.billingMode === 'COMP') {
@@ -58,6 +59,13 @@ async function chargeLocationRenewal(tx, { location, owner, subscription, settin
       amountXaf: -price,
       referenceId,
       note: note || `Portal promos — ${location.name}`,
+    });
+    await creditPlatformPromoRevenue(tx, {
+      price,
+      locationId: location.id,
+      locationName: location.name,
+      payerOwnerId: owner.id,
+      referenceId,
     });
   }
 

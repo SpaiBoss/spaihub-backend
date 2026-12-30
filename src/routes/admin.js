@@ -64,6 +64,7 @@ import {
   adminUpsertFtaPlaylist,
   adminPatchFtaPlaylist,
   adminPortalPromoAnalytics,
+  adminRefundPortalPromoCharge,
 } from '../controllers/adminPortalPromoController.js';
 import rateLimit from 'express-rate-limit';
 
@@ -142,6 +143,7 @@ router.delete('/portal-promos/catalog/:id', adminDeletePlatformPromoItem);
 router.post('/portal-promos/catalog/image', adminPostPlatformPromoImage);
 router.get('/portal-promos/subscriptions', adminListPortalPromoSubscriptions);
 router.get('/portal-promos/analytics', adminPortalPromoAnalytics);
+router.post('/portal-promos/refund-charge', adminRefundPortalPromoCharge);
 router.get('/managed-locations/:id/portal-promos', adminGetLocationPortalPromos);
 router.patch('/managed-locations/:id/portal-promos', adminPatchLocationPortalPromos);
 router.patch('/managed-locations/:id/access-engineering', adminPatchLocationAccessEngineering);

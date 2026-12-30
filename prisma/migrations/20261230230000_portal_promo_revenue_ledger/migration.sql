@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "WalletLedgerType" ADD VALUE 'PORTAL_PROMO_REVENUE';

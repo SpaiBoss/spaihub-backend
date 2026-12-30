@@ -41,11 +41,16 @@ export async function getLocationPortalPromos(req, res, next) {
     const settings = await ensurePlatformSettings();
     const sub = location.portalPromoSubscription;
     const priceXaf = sub ? subscriptionPriceXaf(sub, settings) : settings.defaultPriceXaf;
+    const ownerRow = await prisma.owner.findUnique({
+      where: { id: req.owner.id },
+      select: { walletBalance: true },
+    });
 
     res.json({
       enabled: true,
       portalPromosAllowed: req.owner.portalPromosAllowed !== false,
       priceXaf,
+      walletBalanceXaf: Number(ownerRow?.walletBalance ?? 0),
       maxSlides: settings.maxOwnerSlides,
       subscription: sub
         ? {

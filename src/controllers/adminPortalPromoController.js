@@ -6,7 +6,7 @@ import {
 } from '../services/portalPromoService.js';
 import { uploadPromoImage } from '../services/promoObjectStorage.js';
 import { resolvePromoImageUrl } from '../services/portalPromoService.js';
-import { isAccessClassesEnabled, isPortalPromosEnabled } from '../utils/portalPromoFlags.js';
+import { isAccessClassesEnabled } from '../utils/portalPromoFlags.js';
 
 const DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i;
 
@@ -140,14 +140,11 @@ export async function adminGetLocationPortalPromos(req, res, next) {
     if (!location) return res.status(404).json({ error: 'Not found' });
 
     const settings = await ensurePlatformSettings();
-    let promos = null;
-    if (isPortalPromosEnabled()) {
-      promos = await resolvePortalPromos({
-        locationId: location.id,
-        owner: location.owner,
-        req,
-      });
-    }
+    const promos = await resolvePortalPromos({
+      locationId: location.id,
+      owner: location.owner,
+      req,
+    });
 
     res.json({
       location: { id: location.id, name: location.name, ownerId: location.ownerId },

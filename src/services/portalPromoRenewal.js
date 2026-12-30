@@ -8,7 +8,6 @@ import {
   shouldRetryPastDue,
   subscriptionPriceXaf,
 } from './portalPromoService.js';
-import { isPortalPromosEnabled } from '../utils/portalPromoFlags.js';
 
 async function chargeLocationRenewal(tx, { location, owner, subscription, settings, periodStart, note }) {
   if (subscription.billingMode === 'COMP') {
@@ -152,8 +151,6 @@ export async function cancelLocationPortalPromos(locationId, ownerId) {
 }
 
 export async function runPortalPromoRenewalJob() {
-  if (!isPortalPromosEnabled()) return;
-
   const settings = await ensurePlatformSettings();
   const now = new Date();
 

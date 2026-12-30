@@ -1,5 +1,4 @@
 import prisma from '../utils/prisma.js';
-import { isPortalPromosEnabled } from '../utils/portalPromoFlags.js';
 import { resolveStoredLogoUrl } from '../utils/portalBranding.js';
 
 const RETRY_DAYS = [1, 3, 7];
@@ -56,8 +55,6 @@ export function ownerCarouselActive(subscription, owner) {
 }
 
 export async function resolvePortalPromos({ locationId, owner, req }) {
-  if (!isPortalPromosEnabled()) return null;
-
   const settings = await ensurePlatformSettings();
   if (settings.globalKillSwitch) {
     return { spaihubPromos: [], ownerPromos: [] };

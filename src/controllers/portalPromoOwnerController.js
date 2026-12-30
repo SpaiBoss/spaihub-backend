@@ -9,8 +9,6 @@ import {
   resolvePromoImageUrl,
   subscriptionPriceXaf,
 } from '../services/portalPromoService.js';
-import { isPortalPromosEnabled } from '../utils/portalPromoFlags.js';
-
 const MAX_IMAGE_BYTES = 512 * 1024;
 const DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i;
 
@@ -36,9 +34,6 @@ function mapSlide(slide, req) {
 
 export async function getLocationPortalPromos(req, res, next) {
   try {
-    if (!isPortalPromosEnabled()) {
-      return res.json({ enabled: false });
-    }
     const { locationId } = req.params;
     const location = await assertLocationOwner(locationId, req.owner.id);
     if (!location) return res.status(404).json({ error: 'Location not found' });
@@ -68,9 +63,6 @@ export async function getLocationPortalPromos(req, res, next) {
 
 export async function patchLocationPortalPromos(req, res, next) {
   try {
-    if (!isPortalPromosEnabled()) {
-      return res.status(403).json({ error: 'Portal promos disabled' });
-    }
     const { locationId } = req.params;
     const location = await assertLocationOwner(locationId, req.owner.id);
     if (!location) return res.status(404).json({ error: 'Location not found' });
@@ -111,9 +103,6 @@ export async function patchLocationPortalPromos(req, res, next) {
 
 export async function postLocationPortalPromosSubscribe(req, res, next) {
   try {
-    if (!isPortalPromosEnabled()) {
-      return res.status(403).json({ error: 'Portal promos disabled' });
-    }
     const result = await subscribeLocationPortalPromos(req.params.locationId, req.owner.id);
     if (!result.ok) {
       return res.status(400).json({
@@ -139,9 +128,6 @@ export async function postLocationPortalPromosCancel(req, res, next) {
 
 export async function getPortalPromosOverview(req, res, next) {
   try {
-    if (!isPortalPromosEnabled()) {
-      return res.json({ enabled: false });
-    }
     const settings = await ensurePlatformSettings();
     const locations = await prisma.location.findMany({
       where: { ownerId: req.owner.id },

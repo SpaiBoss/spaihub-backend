@@ -79,5 +79,3 @@ services:
         sync: false
       - key: EXPO_ACCESS_TOKEN
         sync: false
-      - key: PORTAL_PROMOS_ENABLED
-        value: "true"

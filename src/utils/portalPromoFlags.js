@@ -1,6 +1,6 @@
-/** Enabled by default; set PORTAL_PROMOS_ENABLED=false to turn off platform-wide. */
-export function isPortalPromosEnabled(env = process.env) {
-  return String(env.PORTAL_PROMOS_ENABLED ?? 'true').toLowerCase() !== 'false';
+/** @deprecated Portal promos use VITE_PORTAL_PROMOS_ENABLED on the frontend build only. */
+export function isPortalPromosEnabled() {
+  return true;
 }
 
 export function isAccessClassesEnabled(env = process.env) {

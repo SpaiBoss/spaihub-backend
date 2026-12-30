@@ -1,13 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../utils/prisma.js';
-import { isPortalPromosEnabled } from '../utils/portalPromoFlags.js';
-
 export async function postPortalPromoEvent(req, res, next) {
   try {
-    if (!isPortalPromosEnabled()) {
-      return res.json({ ok: true, skipped: true });
-    }
-
     const { routerToken } = req.params;
     const { eventType, slot, ownerSlideId, platformItemId } = req.body || {};
 

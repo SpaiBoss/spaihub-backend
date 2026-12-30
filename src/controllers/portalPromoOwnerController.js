@@ -5,6 +5,8 @@ import {
   subscribeLocationPortalPromos,
 } from '../services/portalPromoRenewal.js';
 import {
+  apiCtaTypeFromDb,
+  dbCtaTypeFromApi,
   ensurePlatformSettings,
   resolvePromoImageUrl,
   subscriptionPriceXaf,
@@ -27,7 +29,8 @@ function mapSlide(slide, req) {
     subtitle: slide.subtitle,
     imageKey: slide.imageKey,
     imageUrl: resolvePromoImageUrl(slide.imageKey, req),
-    ctaType: slide.ctaType === 'WHATSAPP' ? 'whatsapp' : 'url',
+    ctaMessage: slide.ctaMessage || undefined,
+    ctaType: apiCtaTypeFromDb(slide.ctaType),
     ctaValue: slide.ctaValue,
   };
 }
@@ -92,8 +95,9 @@ export async function patchLocationPortalPromos(req, res, next) {
             title: s.title.trim().slice(0, 120),
             subtitle: s.subtitle?.trim()?.slice(0, 200) || null,
             imageKey: s.imageKey || null,
-            ctaType: s.ctaType === 'whatsapp' ? 'WHATSAPP' : 'URL',
+            ctaType: dbCtaTypeFromApi(s.ctaType),
             ctaValue: s.ctaValue.trim().slice(0, 500),
+            ctaMessage: s.ctaMessage?.trim()?.slice(0, 500) || null,
           },
         });
       }

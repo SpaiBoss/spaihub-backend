@@ -123,6 +123,7 @@ enum PortalPromoBillingMode {
 enum PortalPromoCtaType {
   WHATSAPP
   URL
+  TEL
 }
 
 enum AccessClass {
@@ -415,6 +416,7 @@ model LocationOwnerPromoSlide {
   title      String
   subtitle   String?
   imageKey   String?
+  ctaMessage String?
   ctaType    PortalPromoCtaType
   ctaValue   String
   createdAt  DateTime           @default(now())

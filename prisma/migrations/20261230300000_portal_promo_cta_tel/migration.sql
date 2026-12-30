@@ -1,0 +1,1 @@
+ALTER TYPE "PortalPromoCtaType" ADD VALUE IF NOT EXISTS 'TEL';

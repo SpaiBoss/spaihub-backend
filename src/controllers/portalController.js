@@ -179,8 +179,12 @@ export async function getPortal(req, res, next) {
     const freeTrialEnabled =
       Boolean(router.location.freeTrialEnabled) && router.status === 'ONLINE';
 
+    const guestLocationName =
+      router.location.owner?.portalBrandName?.trim() || router.location.name;
+
     const payload = {
       locationName: router.location.name,
+      guestLocationName,
       routerStatus: router.status,
       packages,
       branding,

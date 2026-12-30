@@ -1,11 +1,13 @@
 import prisma from '../utils/prisma.js';
 import {
+  apiCtaTypeFromDb,
+  dbCtaTypeFromApi,
   ensurePlatformSettings,
   resolvePortalPromos,
+  resolvePromoImageUrl,
   subscriptionPriceXaf,
 } from '../services/portalPromoService.js';
 import { uploadPromoImage } from '../services/promoObjectStorage.js';
-import { resolvePromoImageUrl } from '../services/portalPromoService.js';
 import { isAccessClassesEnabled } from '../utils/portalPromoFlags.js';
 import {
   findLatestPortalPromoRenewalReference,
@@ -46,7 +48,7 @@ export async function adminListPlatformPromoItems(req, res, next) {
       items: items.map((i) => ({
         ...i,
         imageUrl: resolvePromoImageUrl(i.imageKey, req),
-        ctaType: i.ctaType === 'WHATSAPP' ? 'whatsapp' : 'url',
+        ctaType: apiCtaTypeFromDb(i.ctaType),
       })),
     });
   } catch (err) {
@@ -57,7 +59,7 @@ export async function adminListPlatformPromoItems(req, res, next) {
 export async function adminUpsertPlatformPromoItem(req, res, next) {
   try {
     const body = req.body;
-    const ctaType = body.ctaType === 'whatsapp' ? 'WHATSAPP' : 'URL';
+    const ctaType = dbCtaTypeFromApi(body.ctaType);
     const payload = {
       sortOrder: Number(body.sortOrder) || 0,
       title: String(body.title || '').trim().slice(0, 120),
@@ -205,7 +207,7 @@ export async function adminPatchLocationPortalPromos(req, res, next) {
               title: slide.title,
               subtitle: slide.subtitle || null,
               imageKey: slide.imageKey || null,
-              ctaType: slide.ctaType === 'whatsapp' ? 'WHATSAPP' : 'URL',
+              ctaType: dbCtaTypeFromApi(slide.ctaType),
               ctaValue: slide.ctaValue,
             },
           });

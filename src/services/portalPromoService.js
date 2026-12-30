@@ -17,9 +17,22 @@ export function resolvePromoImageUrl(imageKey, req) {
   return resolveStoredLogoUrl(stored, req);
 }
 
+export function apiCtaTypeFromDb(ctaType) {
+  if (ctaType === 'WHATSAPP') return 'whatsapp';
+  if (ctaType === 'TEL') return 'tel';
+  return 'url';
+}
+
+export function dbCtaTypeFromApi(ctaType) {
+  const t = String(ctaType || '').toLowerCase();
+  if (t === 'whatsapp') return 'WHATSAPP';
+  if (t === 'tel' || t === 'phone') return 'TEL';
+  return 'URL';
+}
+
 function mapCta(item) {
   return {
-    ctaType: item.ctaType === 'WHATSAPP' ? 'whatsapp' : 'url',
+    ctaType: apiCtaTypeFromDb(item.ctaType),
     ctaValue: item.ctaValue,
     ctaMessage: item.ctaMessage || undefined,
   };
@@ -42,6 +55,8 @@ function mapOwnerSlide(slide, req) {
     title: slide.title,
     subtitle: slide.subtitle,
     imageUrl: resolvePromoImageUrl(slide.imageKey, req),
+    imageKey: slide.imageKey || undefined,
+    ctaMessage: slide.ctaMessage || undefined,
     ...mapCta(slide),
   };
 }

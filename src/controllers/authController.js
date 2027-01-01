@@ -40,7 +40,7 @@ export async function register(req, res, next) {
         email: normalizeEmail(email),
         passwordHash,
         emailVerifyToken,
-        status: 'PENDING',
+        status: 'ACTIVE',
         preferredLocale,
       },
     });
@@ -51,7 +51,10 @@ export async function register(req, res, next) {
       // Email failure shouldn't block registration
     }
 
-    res.status(201).json({ message: 'Registration successful. Please check your email to verify your account.' });
+    res.status(201).json({
+      message:
+        'Registration successful. You can sign in now. We also sent a link to verify your email address.',
+    });
   } catch (err) {
     next(err);
   }
@@ -78,7 +81,7 @@ export async function verifyEmail(req, res, next) {
       },
     });
 
-    res.json({ message: 'Email verified successfully. You can now log in.' });
+    res.json({ message: 'Email verified. Thank you — your address is confirmed.' });
   } catch (err) {
     next(err);
   }
@@ -290,7 +293,7 @@ export async function resendVerification(req, res, next) {
 
     const owner = await prisma.owner.findUnique({ where: { email: normalizeEmail(email) } });
 
-    if (owner && owner.status === 'PENDING') {
+    if (owner && owner.status === 'ACTIVE' && !owner.emailVerified) {
       let token = owner.emailVerifyToken;
       if (!token) {
         token = uuidv4();
@@ -307,7 +310,7 @@ export async function resendVerification(req, res, next) {
       }
     }
 
-    res.json({ message: 'If your account is pending verification, a new email has been sent.' });
+    res.json({ message: 'If your email is not verified yet, a new verification link has been sent.' });
   } catch (err) {
     next(err);
   }

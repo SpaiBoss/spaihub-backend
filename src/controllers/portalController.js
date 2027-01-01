@@ -962,6 +962,28 @@ export async function processCampayStatus(reference, status) {
   return transaction;
 }
 
+const PAYMENT_TX_INCLUDE = {
+  package: { select: { name: true, type: true, dataCapMb: true, durationMinutes: true } },
+};
+
+function paymentStatusSuccessBody(transaction) {
+  return {
+    status: 'SUCCESS',
+    ...sessionResponse({
+      ...transaction,
+      package: transaction.package,
+      sessionEnd: transaction.sessionEnd,
+    }),
+  };
+}
+
+async function reloadPaymentTransaction(id) {
+  return prisma.transaction.findUnique({
+    where: { id },
+    include: PAYMENT_TX_INCLUDE,
+  });
+}
+
 export async function checkPaymentStatus(req, res, next) {
   try {
     const { routerToken } = req.params;
@@ -979,13 +1001,16 @@ export async function checkPaymentStatus(req, res, next) {
       return res.status(404).json({ error: 'Router not found' });
     }
 
-    const transaction = await prisma.transaction.findFirst({
+    const referenceTrimmed = reference.trim();
+    const deviceTrimmed = deviceId.trim();
+
+    let transaction = await prisma.transaction.findFirst({
       where: {
-        campayReference: reference.trim(),
+        campayReference: referenceTrimmed,
         routerId: router.id,
-        deviceId: deviceId.trim(),
+        deviceId: deviceTrimmed,
       },
-      include: { package: { select: { name: true, type: true, dataCapMb: true, durationMinutes: true } } },
+      include: PAYMENT_TX_INCLUDE,
     });
 
     if (!transaction) {
@@ -993,53 +1018,44 @@ export async function checkPaymentStatus(req, res, next) {
     }
 
     if (transaction.status === 'SUCCESS') {
-      return res.json({
-        status: 'SUCCESS',
-        ...sessionResponse({
-          ...transaction,
-          package: transaction.package,
-          sessionEnd: transaction.sessionEnd,
-        }),
-      });
+      return res.json(paymentStatusSuccessBody(transaction));
     }
 
     if (transaction.status === 'FAILED') {
-      const campayStatus = await campay.getTransactionStatus(reference.trim());
+      const campayStatus = await campay.getTransactionStatus(referenceTrimmed);
       const normalizedStatus = normalizeCampayStatus(campayStatus.status);
       if (normalizedStatus === 'SUCCESSFUL') {
-        const recovered = await processCampayStatus(reference.trim(), normalizedStatus);
+        const recovered = await processCampayStatus(referenceTrimmed, normalizedStatus);
         if (recovered?.status === 'SUCCESS') {
-          return res.json({
-            status: 'SUCCESS',
-            ...sessionResponse({
-              ...recovered,
-              package: recovered.package ?? transaction.package,
-              sessionEnd: recovered.sessionEnd,
-            }),
-          });
+          const fresh = await reloadPaymentTransaction(recovered.id);
+          return res.json(paymentStatusSuccessBody(fresh ?? recovered));
         }
       }
       return res.json({ status: 'FAILED', error: 'Payment failed or was declined' });
     }
 
-    const campayStatus = await campay.getTransactionStatus(reference.trim());
+    const freshBeforeCampay = await reloadPaymentTransaction(transaction.id);
+    if (freshBeforeCampay?.status === 'SUCCESS') {
+      return res.json(paymentStatusSuccessBody(freshBeforeCampay));
+    }
+    transaction = freshBeforeCampay ?? transaction;
+
+    const campayStatus = await campay.getTransactionStatus(referenceTrimmed);
     const normalizedStatus = normalizeCampayStatus(campayStatus.status);
 
     if (normalizedStatus === 'PENDING') {
+      const freshAfterCampayPending = await reloadPaymentTransaction(transaction.id);
+      if (freshAfterCampayPending?.status === 'SUCCESS') {
+        return res.json(paymentStatusSuccessBody(freshAfterCampayPending));
+      }
       return res.json({ status: 'PENDING' });
     }
 
-    const updated = await processCampayStatus(reference.trim(), normalizedStatus);
+    const updated = await processCampayStatus(referenceTrimmed, normalizedStatus);
 
     if (updated?.status === 'SUCCESS') {
-      return res.json({
-        status: 'SUCCESS',
-        ...sessionResponse({
-          ...updated,
-          package: updated.package ?? transaction.package,
-          sessionEnd: updated.sessionEnd,
-        }),
-      });
+      const fresh = await reloadPaymentTransaction(updated.id);
+      return res.json(paymentStatusSuccessBody(fresh ?? updated));
     }
 
     if (updated?.status === 'FAILED') {
